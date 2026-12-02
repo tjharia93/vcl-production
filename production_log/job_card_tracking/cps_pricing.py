@@ -47,7 +47,14 @@ def fill_row_defaults(doc, rows):
 	meta = frappe.get_meta("CPS Price")
 	has_currency = bool(meta.get_field("currency"))
 	has_factor = bool(meta.get_field("conversion_factor"))
+	# On a submitted spec, rows already saved cannot change (currency and the
+	# factor are not allow_on_submit): legacy rows with a blank factor would
+	# otherwise block every new price row with UpdateAfterSubmitError.
+	before = doc.get_doc_before_save() if doc.docstatus == 1 else None
+	saved = {r.name for r in (before.get("pricing") or [])} if before else set()
 	for row in rows:
+		if row.name and row.name in saved:
+			continue
 		if has_currency and not (row.get("currency") or "").strip():
 			row.currency = cps_price_rules.DEFAULT_CURRENCY
 		if has_factor and not row.get("conversion_factor") and row.get("uom"):
