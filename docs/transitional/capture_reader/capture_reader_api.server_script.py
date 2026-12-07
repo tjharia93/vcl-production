@@ -1,7 +1,7 @@
 # Server Script "Capture Reader API" (type API, method capture_reader)  ->  /api/method/capture_reader
 # Scanned sheets: the photo reader (reader.py on vcl-intranet) files what it read from a Daily Production Capture
 # as VCL Capture Reading rows (status Pending). People check them on /production-v3/scanned and approve.
-# actions: queue | claim | submit | fail | list | save | reject | reopen | mark | approve
+# actions: queue | claim | submit | fail | list | save | reject | reopen | mark | approve | set_aside
 # Exercise-book rows (eb_*) are posted by the page through production_logs (action post), then recorded here with "mark".
 # Ruling, floor and other rows are written by "approve" here. test=1 writes, then throws so nothing is kept.
 # Sandbox rules (safe_exec): no imports, no names starting with "_", no "x[k] += 1", no tuple-unpacking assignment.
@@ -172,6 +172,62 @@ def do_fail():
     return {"ok": True}
 
 
+# 07/12/2026: a reading of an exercise-book line that the iPad (or Production Logs) already posted is filed as Duplicate when it
+# is read, so it never waits for a person. Matched on production date, shift, station, book group and quantity; the name is NOT
+# matched, because the photo and the iPad often spell it differently. "Keep, it is real" on the page turns it back into Pending.
+EB_STATION = {"eb_folding": "folds", "eb_inserts": "inserts", "eb_printing": "covers", "eb_packing": "packing"}
+EB_BRAND = {"NP": "Swara", "SWR": "Swara", "SWARA": "Swara", "BP": "Prince", "PNC": "Prince", "PRINCE": "Prince", "HI5": "Hi5", "HIFIVE": "Hi5"}
+EB_RULING = {"PLAIN": "PLN", "SP": "SQ", "SQUARE": "SQ", "SINGLE LINE": "SL"}
+
+
+def eb_group(d):
+    brand = EB_BRAND.get(txt(d.get("brand")).upper().replace("-", "").replace(" ", ""))
+    size = txt(d.get("size")).upper()
+    pages = whole(d.get("pages"))
+    ruling = txt(d.get("ruling")).upper()
+    ruling = EB_RULING.get(ruling, ruling)
+    if not brand or size not in ["A4", "A5"] or not pages or not ruling:
+        return ""
+    return brand + "|" + size + "|" + str(pages) + "|" + ruling
+
+
+def dmy_dash(d):
+    d = str(d)[:10]
+    return d[8:10] + "-" + d[5:7] + "-" + d[0:4]
+
+
+def posted_twin(target, date, shift, d):
+    """Name of a submitted stock entry that already holds this exercise-book line, or ''."""
+    st = EB_STATION.get(target)
+    group = eb_group(d)
+    qty = whole(d.get("qty"))
+    if not st or not group or not date or not shift or (qty <= 0 and target != "eb_packing"):
+        return ""
+    if txt(d.get("school")) == "1":
+        return ""  # school items are made on post; leave them to a person
+    ents = frappe.get_all("Stock Entry", filters=[["remarks", "like", "Capture v3 · run %"], ["remarks", "like", "%Production " + dmy_dash(date) + " " + shift + "%"],
+                          ["remarks", "like", "%Station " + st + " ·%"], ["remarks", "like", "%Group " + group + "%"], ["docstatus", "=", 1]],
+                          fields=["name", "remarks"], order_by="creation asc", limit_page_length=50)
+    for e in ents:
+        rem = e.remarks or ""
+        run = rem.split(" · ")[1][4:].upper() if len(rem.split(" · ")) > 1 else ""
+        if "TOP-UP" in run or run in ["COVER TRANSFER", "OPENING", "OLD FOLD STOCK"]:
+            continue
+        if target == "eb_printing":
+            if (" · sheets " + str(qty) + " · ") in rem:
+                return e.name
+        elif target == "eb_packing":
+            loose = whole(d.get("loose"))
+            if (" · cartons " + str(qty) + " · ") in rem and (" · loose " + str(loose) + " · ") in rem:
+                return e.name
+        else:
+            pre = "FLD-" if target == "eb_folding" else "INS-"
+            for it in frappe.get_all("Stock Entry Detail", filters={"parent": e.name}, fields=["item_code", "qty"], limit_page_length=0):
+                if str(it.item_code).startswith(pre) and int(it.qty) == qty:
+                    return e.name
+    return ""
+
+
 def do_submit():
     need_role()
     c = capture_row(args.get("capture"))
@@ -216,6 +272,11 @@ def do_submit():
                         status = "Duplicate"
                         note = "Same job card, machine, date and quantity as " + o.name + " on " + o.capture + " (" + o.status + ")."
                         break
+        if status == "Pending" and target in EB_STATION:
+            se = posted_twin(target, date, shift, d)
+            if se:
+                status = "Duplicate"
+                note = "Already posted as " + se + " (same date, shift, book and quantity; set aside when read)."
         doc = frappe.get_doc({
             "doctype": READ, "capture": c.name, "photo": r.get("photo") or "", "photo_no": whole(r.get("photo_no")), "area": c.station,
             "target": target, "production_date": date, "shift": shift, "summary": summary(target, d), "data": json.dumps(d),
@@ -427,6 +488,22 @@ def do_reject():
     return {"rejected": done}
 
 
+def do_set_aside():
+    """Set lines aside as Duplicate (not Rejected): already posted, or the same work read twice. Reversible with save keep=1."""
+    need_role()
+    names = jload(args.get("names"), [])
+    reason = txt(args.get("reason"))[:300]
+    done = []
+    for n in names:
+        doc = pending_doc(n)
+        not_held(doc)
+        doc.status = "Duplicate"
+        doc.result = (reason or "Set aside as a duplicate") + " (" + user + ")."
+        doc.save(ignore_permissions=True)
+        done.append(n)
+    return {"set_aside": done}
+
+
 def do_reopen():
     need_role()
     doc = frappe.get_doc(READ, args.get("name"))
@@ -499,7 +576,16 @@ def do_mark():
                 good.append(e)
         if not good:
             frappe.throw("No posted stock entry carries " + doc.name + "; nothing marked.")
-        stamp(doc, "Posted " + ", ".join(good) + " by " + user + ".")
+        # an automatic top-up (covers, folds or inserts short) is an override: the 10:00 email lists every result starting "OVERRIDE:"
+        ups = []
+        for e in good:
+            rem = frappe.db.get_value("Stock Entry", e, "remarks") or ""
+            if "FLAG:" in rem and "TOP-UP" in rem:
+                ups.append(rem.split("FLAG:")[1].split(" · ")[0].strip() + " (" + e + ")")
+        res = "Posted " + ", ".join(good) + " by " + user + "."
+        if ups:
+            res = "OVERRIDE: " + "; ".join(ups) + ". " + res
+        stamp(doc, res)
         done.append(doc.name)
     return {"marked": done}
 
@@ -1287,6 +1373,8 @@ elif action == "hold":
     frappe.response["message"] = do_hold()
 elif action == "release":
     frappe.response["message"] = do_release()
+elif action == "set_aside":
+    frappe.response["message"] = do_set_aside()
 elif action == "reopen":
     frappe.response["message"] = do_reopen()
 elif action == "mark":

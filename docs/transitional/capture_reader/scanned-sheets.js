@@ -196,7 +196,8 @@
     Array.prototype.forEach.call($('scn-tabs').children, function (b) { b.onclick = function () { S.view = b.getAttribute('data-v'); draw(); }; });
   }
   function showLine(r) {
-    if (S.view === 'pending') return r.status === 'Pending' || r.status === 'Duplicate';
+    // an "Already posted" duplicate is settled (07/12/2026): it shows under All sheets with Keep, not in the To check list
+    if (S.view === 'pending') return r.status === 'Pending' || (r.status === 'Duplicate' && !/^Already posted/.test(r.result || ''));
     if (S.view === 'doubt') return r.status === 'Pending' && (r.confidence === 'Low' || !!r.doubts);
     if (S.view === 'done') return r.status === 'Approved';
     return true;
@@ -384,12 +385,15 @@
       '<span class="pn">Photo ' + (idx + 1) + ' of ' + pages.length + '</span><select data-pg="1" title="Jump to a photo">' + opts + '</select>' +
       '<button class="btn pri" data-a="pg" data-d="1"' + (idx >= pages.length - 1 ? ' disabled' : '') + '>Next photo &#8250;</button></div>';
   }
+  // 07/12/2026: one tap for the clean lines of a photo; anything with a doubt, a low read, a duplicate or a failed check stays for line review
+  function isClean(r) { return r.confidence !== 'Low' && !String(r.doubts || '').trim() && !S.dup[r.name] && !(S.msgs[r.name] || []).some(function (m) { return m[0] === 'e'; }); }
+  function cleanN(rows) { return rows.filter(isClean).length; }
   function capHtml(cap, only) {
     var onPhoto = function (r) { if (only == null) return true; var p = (parseInt(r.photo_no, 10) || 1) - 1; if (p < 0 || p >= Math.max(cap.photos.length, 1)) p = 0; return p === only; };
     var lines = cap.readings.filter(showLine), pend = cap.readings.filter(function (r) { return r.status === 'Pending' && !r.data._hold && onPhoto(r); }), dups = pend.filter(function (r) { return S.dup[r.name]; });
     var h = '<div class="cap" data-c="' + esc(cap.name) + '"><div class="caphead"><span class="ttl">' + esc(cap.station) + '</span>' +
       '<span class="meta">' + esc(dmy(cap.date)) + ' · ' + esc(cap.shift) + ' · sent by ' + esc(cap.sent_by) + ' · <a class="mono" href="/app/daily-production-capture/' + esc(cap.name) + '" target="_blank" rel="noopener">' + esc(cap.name) + '</a></span>' +
-      readPill(cap) + '<span class="sp"></span>' + (dups.length ? '<button class="btn sm" data-a="clear-dups" data-names="' + esc(dups.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Set aside ' + dups.length + ' already posted</button>' : '') + (pend.length > 1 ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + '</div>';
+      readPill(cap) + '<span class="sp"></span>' + (dups.length ? '<button class="btn sm" data-a="clear-dups" data-names="' + esc(dups.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Set aside ' + dups.length + ' already posted</button>' : '') + (cleanN(pend) && cleanN(pend) < pend.length ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.filter(isClean).map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + ' title="Lines the reader is sure of, with no doubts, no duplicate and no failed check. The rest stay for line-by-line review.">Approve ' + cleanN(pend) + ' clean lines</button>' : '') + (pend.length > 1 ? '<button class="btn sm' + (cleanN(pend) < pend.length ? '' : ' pri') + '" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + '</div>';
     if (cap.read_note) h += '<div class="res" style="padding:8px 16px 0;margin:0">' + esc(cap.read_note) + '</div>';
     // one block per photo: the photo, then the lines read from it, so the right page is always above its lines
     var n = cap.photos.length, groups = [], gi;
@@ -557,7 +561,7 @@
     var ok = 0, ch = Promise.resolve();
     todo.forEach(function (r) {
       S.asided[r.name] = 1;
-      ch = ch.then(function () { return api('capture_reader', 'reject', { names: [r.name], reason: 'Already posted as ' + S.dup[r.name] + ' (set aside automatically)' }).then(function () { ok++; }).catch(function () {}); });
+      ch = ch.then(function () { return api('capture_reader', 'set_aside', { names: [r.name], reason: 'Already posted as ' + S.dup[r.name] + ' (set aside automatically)' }).then(function () { ok++; }).catch(function () {}); });
     });
     return ch.then(function () {
       S.busy = false;
@@ -718,7 +722,7 @@
       var dn = (b.getAttribute('data-names') || '').split(','), dd = cap.readings.filter(function (x) { return x.status === 'Pending' && S.dup[x.name] && dn.indexOf(x.name) >= 0; });
       setBusy(true);
       var ch = Promise.resolve();
-      dd.forEach(function (x) { ch = ch.then(function () { return api('capture_reader', 'reject', { names: [x.name], reason: 'Already posted as ' + S.dup[x.name] }); }); });
+      dd.forEach(function (x) { ch = ch.then(function () { return api('capture_reader', 'set_aside', { names: [x.name], reason: 'Already posted as ' + S.dup[x.name] }); }); });
       ch.catch(function (err) { banner(err.message, 'e'); }).then(function () { S.busy = false; return load(true); });
       return;
     }

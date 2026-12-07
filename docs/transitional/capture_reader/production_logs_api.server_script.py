@@ -15,10 +15,10 @@ CARTONS = {"A4|Prince": "PNC-EMPTY-CARTON-A4-EXBK-COMMON-425 x 305 x 260", "A4|S
            "A5|Prince": "PNCSWR-EMPTY-CARTON-A5-PLAINF-DPL", "A5|Swara": "PNCSWR-EMPTY-CARTON-A5-PLAINF-DPL"}
 ROLES = ["System Manager", "Stock Manager", "Stock User", "Manufacturing Manager", "Manufacturing User",
          "VCL Production Manager", "VCL Production User"]
-SYSTEM_RUNS = ["COVER TOP-UP", "FOLD TOP-UP", "COVER TRANSFER", "OPENING", "PACKING", "INSERTS", "MILLER", "SOLNA", "OLD FOLD STOCK"]
+SYSTEM_RUNS = ["COVER TOP-UP", "FOLD TOP-UP", "INSERTS TOP-UP", "COVER TRANSFER", "OPENING", "PACKING", "INSERTS", "MILLER", "SOLNA", "OLD FOLD STOCK"]
 BACK_DAYS = 31
 # minute slots inside a shift so the stock ledger runs in production order
-SLOT = {"printing": "00", "folding": "10", "transfers": "20", "auto_transfer": "25", "auto_cover": "25", "auto_fold": "26", "inserts": "30", "packing": "45"}
+SLOT = {"printing": "00", "folding": "10", "transfers": "20", "auto_transfer": "25", "auto_cover": "25", "auto_fold": "26", "inserts": "30", "auto_ins": "40", "packing": "45"}
 STATION = {"printing": "covers", "folding": "folds", "inserts": "inserts", "packing": "packing", "transfers": "covers"}
 
 args = frappe.form_dict
@@ -532,9 +532,15 @@ def plan_rows(rows):
             sets = int((books + ups - 1) / ups)
             have = stock(S, pack_ins, STORES)
             if sets > have:
-                res["errors"].append("Only " + fmt(have) + " " + pack_ins + " insert sets in stock; " + fmt(sets) + " needed for " + fmt(books) + " books. Post the inserts first.")
-                res["ok"] = False
-                continue
+                # Tanuj 07/12/2026: short stock is common; post as written, top up the shortfall and flag it as an override.
+                # The flag lands in the 10:00 capture email (any submitted entry whose remarks carry "FLAG: ... TOP-UP").
+                ishort = sets - max(0, have)
+                who = name + "'s " + dmy(date) + " " + ("day" if shift == "Day Shift" else "night") + " packing (" + fmt(cartons) + " ctns)"
+                res["warnings"].append("INSERTS TOP-UP " + fmt(ishort) + ": only " + fmt(have) + " " + pack_ins + " insert sets in stock; " + fmt(sets) + " needed for " + fmt(books) + " books.")
+                res["docs"].append({"type": "Material Receipt", "date": date, "time": ptime(date, shift, "auto_ins"), "kind": "auto_ins",
+                                    "remarks": remarks("INSERTS TOP-UP", r, "inserts", group, ["FLAG: INSERTS TOP-UP - " + fmt(ishort) + " " + pack_ins + " short for " + who + "; inserts not posted yet. Added so the packing posts as written. Review."]),
+                                    "items": [{"item_code": pack_ins, "qty": ishort, "t_warehouse": STORES}]})
+                have = have + ishort
             carton = CARTONS.get(size + "|" + brand)
             lines = [{"item_code": pack_ins, "qty": sets, "s_warehouse": STORES}]
             if school:
@@ -557,21 +563,36 @@ def plan_rows(rows):
                                 "items": lines})
 
         # duplicate check against what is already posted (same person, date, shift, station, group, qty)
+        # 07/12/2026: the name is no longer part of the match. The same sheet keyed on the iPad and read from a photo often spells the
+        # name differently ("Jacinta" / "Jacinta Kambua"), and those slipped through and were rejected by hand. A same-name match
+        # still wins; a different-name match says whose entry it is. 'post again' (allow_dup) still posts a real second lot.
         if res["docs"] and not r.get("allow_dup"):
             main = res["docs"][-1]
             st = STATION[tab]
             run = main["remarks"].split(" · ")[1][4:]
-            same = frappe.get_all("Stock Entry", filters=[["remarks", "like", "Capture v3 · run " + run + " ·%"], ["remarks", "like", "%Production " + dmy(date) + " " + shift + "%"],
+            same = frappe.get_all("Stock Entry", filters=[["remarks", "like", "Capture v3 · run %"], ["remarks", "like", "%Production " + dmy(date) + " " + shift + "%"],
                                   ["remarks", "like", "%Station " + st + " ·%"], ["remarks", "like", "%Group " + group + "%"], ["docstatus", "=", 1]],
-                                  fields=["name"], limit_page_length=20)
+                                  fields=["name", "remarks"], limit_page_length=50)
             if same:
                 mi = main["items"][-1]
+                hit = None
                 for s in same:
+                    srun = parse_remarks(s.remarks)["run"]
+                    if srun.upper() in SYSTEM_RUNS or "TOP-UP" in srun.upper():
+                        continue
                     q = frappe.db.get_value("Stock Entry Detail", {"parent": s.name, "item_code": mi["item_code"]}, "qty")
                     if q and int(q) == int(mi["qty"]):
-                        res["errors"].append("Already posted as " + s.name + " (same name, date, shift, item and quantity). Tick 'post again' if it is really a second lot.")
-                        res["dup"] = s.name
-                        break
+                        if srun.strip().lower() == run.strip().lower():
+                            hit = [s.name, ""]
+                            break
+                        if not hit:
+                            hit = [s.name, srun]
+                if hit:
+                    if hit[1]:
+                        res["errors"].append("Probably already posted as " + hit[0] + " under the name '" + hit[1] + "' (same date, shift, item and quantity). Tick 'post again' if it is really a second lot.")
+                    else:
+                        res["errors"].append("Already posted as " + hit[0] + " (same name, date, shift, item and quantity). Tick 'post again' if it is really a second lot.")
+                    res["dup"] = hit[0]
         if res["errors"]:
             res["ok"] = False
             res["docs"] = []
