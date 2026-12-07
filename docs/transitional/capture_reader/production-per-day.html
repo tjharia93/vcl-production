@@ -1,0 +1,74 @@
+<style>
+  /* Production per day - /production-v3/daily. Same look as Scanned Sheets and Production Logs. */
+  header, .navbar, footer, .web-footer, .page-breadcrumbs, .page-header-wrapper { display: none !important; }
+  .page-content-wrapper, .page_content, main, .container, .page-container { padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; }
+  html, body { background: #F5F6FA !important; overflow-x: clip; }
+  #pday { --bg:#F5F6FA; --surface:#fff; --ink:#1C1E2E; --ink2:#4A4E6A; --ink3:#6D7396; --border:#DDE0F0; --grid:#ECEEF7;
+          --shell:#1C1E2E; --shell-ink:#fff; --shell-ink2:#B9BEDD; --blue:#2B3990; --wash:#EDF0FB; --amber-deep:#7A3D00; --amber-bg:#FFF3E0;
+          --green:#0B6B3A; --green-bg:#E6F4EE; --red:#C0392B; --red-bg:#FADBD8;
+          --sans:Calibri, "Segoe UI", Carlito, system-ui, sans-serif; --mono:"Courier New", Courier, monospace;
+          background: var(--bg); color: var(--ink); font: 15px/1.45 var(--sans); min-height: 100vh; padding-bottom: 60px; }
+  @media (prefers-color-scheme: dark) { #pday {
+          --bg:#12131C; --surface:#1C1E2E; --ink:#E8EAF5; --ink2:#B4B9D6; --ink3:#8D93B5; --border:#33374F; --grid:#282B40;
+          --shell:#0B0C13; --blue:#8494EA; --wash:#262A44; --amber-deep:#F0B878; --amber-bg:#3A2A14; --green:#4CC38A; --green-bg:#143326; --red:#F08A80; --red-bg:#3D1B1B; color-scheme: dark; }
+    body, html { background: #12131C !important; } }
+  #pday * { box-sizing: border-box; }
+  #pday .mast { background: var(--shell); color: var(--shell-ink); }
+  #pday .mast-in, #pday .wrap { max-width: 1500px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+  #pday .mast-in { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding-block: 14px; }
+  #pday .brand b { display: block; font-size: 11px; letter-spacing: .14em; color: var(--shell-ink2); font-weight: 700; }
+  #pday .brand h1 { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.1; color: var(--shell-ink); }
+  #pday .asat { font-family: var(--mono); font-size: 12px; color: var(--shell-ink2); }
+  #pday .asat a { color: var(--shell-ink2); text-decoration: none; margin-left: 14px; }
+  #pday .asat a:hover { color: var(--shell-ink); }
+  #pday .wrap { padding-block: 18px 0; }
+  #pday .sub { color: var(--ink2); margin: 0 0 14px; font-size: 13px; max-width: 120ch; }
+  #pday .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; margin-bottom: 16px; }
+  #pday .ctl label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--ink3); margin-bottom: 4px; font-weight: 700; }
+  #pday .ctl input { height: 34px; border: 1px solid var(--border); border-radius: 6px; padding: 0 10px; background: var(--surface); color: var(--ink); font: 14px var(--mono); }
+  #pday .btn { height: 34px; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  #pday .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; margin-bottom: 16px; overflow: hidden; }
+  #pday .ph { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid var(--border); }
+  #pday .ph h2 { margin: 0; font-size: 17px; }
+  #pday .ph .meta { color: var(--ink3); font-size: 13px; }
+  #pday details.panel > summary { cursor: pointer; list-style: none; }
+  #pday details.panel > summary::-webkit-details-marker { display: none; }
+  #pday details.panel > summary h2::before { content: "▸ "; color: var(--ink3); }
+  #pday details.panel[open] > summary h2::before { content: "▾ "; }
+  #pday .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  #pday .chip { background: var(--wash); border-radius: 6px; padding: 3px 9px; font-size: 13px; white-space: nowrap; }
+  #pday .chip b { font-family: var(--mono); }
+  #pday .sec { padding: 12px 16px 14px; border-bottom: 1px solid var(--grid); }
+  #pday .sec:last-child { border-bottom: 0; }
+  #pday .sec h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .09em; color: var(--ink3); }
+  #pday .scroll { overflow-x: auto; }
+  #pday table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  #pday th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--ink3); padding: 5px 10px 5px 0; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  #pday td { padding: 5px 10px 5px 0; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  #pday th.n, #pday td.n { text-align: right; font-family: var(--mono); white-space: nowrap; }
+  #pday td.rate { font-weight: 700; color: var(--blue); }
+  #pday tr.tot td { font-weight: 700; border-top: 1px solid var(--border); border-bottom: 0; background: var(--wash); }
+  #pday tr.sub td { font-weight: 700; color: var(--ink2); }
+  #pday td a { color: var(--blue); text-decoration: none; font-family: var(--mono); font-size: 12.5px; }
+  #pday td a:hover { text-decoration: underline; }
+  #pday .mute { color: var(--ink3); }
+  #pday .tag { display: inline-block; border-radius: 4px; padding: 0 6px; font-size: 11.5px; background: var(--amber-bg); color: var(--amber-deep); margin-left: 6px; }
+  #pday .empty { padding: 24px 16px; color: var(--ink3); text-align: center; }
+  #pday .note { color: var(--ink3); font-size: 12.5px; margin-top: 8px; }
+</style>
+
+<div id="pday">
+  <div class="mast"><div class="mast-in">
+    <div class="brand"><b>VIMIT CONVERTERS · PRODUCTION</b><h1>Production per day</h1></div>
+    <div class="asat"><span id="pd-user"></span><a href="/production-v3/scanned">Scanned Sheets</a><a href="/production-v3/production-logs">Production Logs</a></div>
+  </div></div>
+  <div class="wrap">
+    <p class="sub">What was actually produced each day, one row for every posting: ruling runs, exercise-book entries and floor jobs. Rates are worked out from the start and end times written on the sheet. Only approved and posted work shows here; lines still waiting on Scanned Sheets do not.</p>
+    <div class="controls">
+      <div class="ctl"><label for="pd-from">From</label><input type="date" id="pd-from"></div>
+      <div class="ctl"><label for="pd-to">To</label><input type="date" id="pd-to"></div>
+      <div class="ctl"><label>&nbsp;</label><button class="btn" id="pd-refresh" type="button">&#8635; Refresh</button></div>
+    </div>
+    <div id="pd-out"><div class="panel"><div class="empty">Loading…</div></div></div>
+  </div>
+</div>
