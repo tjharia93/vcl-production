@@ -296,6 +296,7 @@
     else if (r.result) h += '<div class="res">' + esc(r.result) + '</div>';
     if (held) h += holdHtml(r);
     else if (open && S.reviewing === r.name) h += reviewHtml(r);
+    if (open && /^Likely repeat/.test(r.result || '')) h += '<div class="acts"><button class="btn sm" data-a="aside-repeat"' + dis + ' title="Same kind, date and figures as an earlier line">Set aside as repeat</button></div>';
     if (open) h += '<div class="acts"><button class="btn sm pri" data-a="approve"' + dis + '>Approve</button><button class="btn sm" data-a="review" title="Put this line on hold and write a message for the production group"' + dis + '>Review</button>' + (EB_TAB[r.target] ? '<button class="btn sm" data-a="check"' + dis + '>Check</button>' : '') +
       '<button class="btn sm" data-a="reject"' + dis + '>Reject</button><span class="saved" data-saved></span></div>';
     else if (r.status === 'Duplicate') h += '<div class="acts"><button class="btn sm" data-a="keep"' + (S.busy ? ' disabled' : '') + '>Keep, it is a real second line</button><button class="btn sm" data-a="reject"' + (S.busy ? ' disabled' : '') + '>Reject</button></div>';
@@ -386,7 +387,7 @@
       '<button class="btn pri" data-a="pg" data-d="1"' + (idx >= pages.length - 1 ? ' disabled' : '') + '>Next photo &#8250;</button></div>';
   }
   // 07/12/2026: one tap for the clean lines of a photo; anything with a doubt, a low read, a duplicate or a failed check stays for line review
-  function isClean(r) { return r.confidence !== 'Low' && !String(r.doubts || '').trim() && !S.dup[r.name] && !/^Changed since approval/.test(r.result || '') && !(S.msgs[r.name] || []).some(function (m) { return m[0] === 'e'; }); }
+  function isClean(r) { return r.confidence !== 'Low' && !String(r.doubts || '').trim() && !S.dup[r.name] && !/^(Changed since approval|Likely repeat)/.test(r.result || '') && !(S.msgs[r.name] || []).some(function (m) { return m[0] === 'e'; }); }
   function cleanN(rows) { return rows.filter(isClean).length; }
   function capHtml(cap, only) {
     var onPhoto = function (r) { if (only == null) return true; var p = (parseInt(r.photo_no, 10) || 1) - 1; if (p < 0 || p >= Math.max(cap.photos.length, 1)) p = 0; return p === only; };
@@ -729,6 +730,7 @@
     if (a === 'approve-all') { var want = (b.getAttribute('data-names') || '').split(','); approve(cap.readings.filter(function (x) { return x.status === 'Pending' && !x.data._hold && want.indexOf(x.name) >= 0; })); return; }
     if (!r || S.busy) return;
     if (a === 'approve') approve([r]);
+    else if (a === 'aside-repeat') { setBusy(true); api('capture_reader', 'set_aside', { names: [r.name], reason: 'Already captured: ' + String(r.result || '').replace(/^Likely repeat of /, '').split(':')[0] + ' (confirmed as a repeat)' }).catch(function (err) { banner(err.message, 'e'); }).then(function () { S.busy = false; return load(true); }); }
     else if (a === 'review') { S.reviewing = S.reviewing === r.name ? '' : r.name; draw(); var ta = document.querySelector('.line[data-n="' + r.name + '"] textarea[data-review]'); if (ta) ta.focus(); }
     else if (a === 'review-cancel') { S.reviewing = ''; draw(); }
     else if (a === 'usename') {

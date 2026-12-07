@@ -272,14 +272,23 @@ def captured_before(target, date, shift, d, capture, before):
     if target not in QTY_FIELDS:
         return []
     f = [["target", "=", target], ["production_date", "=", date], ["capture", "!=", capture], ["status", "in", ["Approved", "Pending"]]]
-    if shift:
-        f.append(["shift", "=", shift])
     if before:
         f.append(["creation", "<", before])
     changed = []
-    for o in frappe.get_all(READ, filters=f, fields=["name", "capture", "status", "data", "result"], order_by="creation asc", limit_page_length=300):
+    likely = []
+    for o in frappe.get_all(READ, filters=f, fields=["name", "capture", "status", "data", "result", "shift"], order_by="creation asc", limit_page_length=300):
         od = jload(o.data, {})
-        if txt(od.get("_hold")) or not same_line(target, d, od):
+        if txt(od.get("_hold")):
+            continue
+        if not same_line(target, d, od) or (shift and o.shift and o.shift != shift):
+            # 07/12/2026 (photo audit): re-reads of the same line often differ on operator, customer, job text, machine left
+            # blank, or the book read differently. Same kind, date and figures (machine only when both have one) is a LIKELY
+            # repeat: it waits with a note and a one-tap "Set aside as repeat"; never filed automatically.
+            fig = figures(target, d)
+            ma = txt(d.get("machine")).lower()
+            mb = txt(od.get("machine")).lower()
+            if not likely and fig and fig[0] > 0 and fig == figures(target, od) and (not ma or not mb or ma == mb):
+                likely = ["Likely", "Likely repeat of " + o.name + " on " + o.capture + " (" + o.status + "): same kind, date and figures. Set it aside if it is the same line."]
             continue
         if figures(target, d) == figures(target, od):
             if o.status == "Pending" and str(o.result or "").startswith("Changed since approval"):
@@ -289,7 +298,7 @@ def captured_before(target, date, shift, d, capture, before):
             was = ", ".join([k + " " + txt(od.get(k)) for k in QTY_FIELDS[target]])
             now = ", ".join([k + " " + txt(d.get(k)) for k in QTY_FIELDS[target]])
             changed = ["Changed", "Changed since approval: " + o.name + " on " + o.capture + " had " + was + "; this photo reads " + now + ". A correction, or a misread?"]
-    return changed
+    return changed or likely
 
 
 def do_recheck():
@@ -299,10 +308,10 @@ def do_recheck():
     f = {"status": "Pending"}
     if args.get("from"):
         f["production_date"] = [">=", ymd(args.get("from"))]
-    out = {"duplicate": [], "changed": [], "posted": [], "apply": apply}
+    out = {"duplicate": [], "changed": [], "likely": [], "posted": [], "apply": apply}
     for r in frappe.get_all(READ, filters=f, fields=["name", "capture", "target", "production_date", "shift", "data", "creation", "result"], order_by="creation asc", limit_page_length=0):
         d = jload(r.data, {})
-        if txt(d.get("_hold")) or str(r.result or "").startswith("Changed since approval") or str(r.result or "").startswith("Marked as a real second line"):
+        if txt(d.get("_hold")) or str(r.result or "").startswith("Changed since approval") or str(r.result or "").startswith("Likely repeat") or str(r.result or "").startswith("Marked as a real second line"):
             continue
         date = str(r.production_date)[:10]
         se = posted_twin(r.target, date, r.shift, d) if r.target in EB_STATION else ""
@@ -317,10 +326,10 @@ def do_recheck():
             if apply:
                 frappe.db.set_value(READ, r.name, {"status": "Duplicate", "result": hit[1].replace("Set aside when read.", "Set aside on recheck by " + user + ".")})
         elif hit:
-            out["changed"].append([r.name, hit[1]])
+            out["changed" if hit[0] == "Changed" else "likely"].append([r.name, hit[1]])
             if apply:
                 frappe.db.set_value(READ, r.name, {"result": hit[1]})
-    out["counts"] = {"posted": len(out["posted"]), "duplicate": len(out["duplicate"]), "changed": len(out["changed"])}
+    out["counts"] = {"posted": len(out["posted"]), "duplicate": len(out["duplicate"]), "changed": len(out["changed"]), "likely": len(out["likely"])}
     return out
 
 
