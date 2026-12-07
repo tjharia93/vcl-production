@@ -60,10 +60,12 @@ def cap(name, date, station, shift="Day Shift", read="Read"):
     return D(name=name, date=date, station=station, shift=shift, read_status=read, creation=date)
 
 
-def rd(capture, status, pdate=None, summary="line"):
-    return D(name=capture + status, capture=capture, status=status, target="floor", production_date=pdate,
-             shift="Day Shift", summary=summary, result="MAT-STE-1" if status == "Approved" else "",
-             photo_no=1)
+def rd(capture, status, pdate=None, summary="line", result=None, approved_on=None, name=None):
+    if result is None:
+        result = "MAT-STE-1" if status == "Approved" else ""
+    return D(name=name or capture + status, capture=capture, status=status, target="floor", production_date=pdate,
+             shift="Day Shift", summary=summary, result=result, approved_on=approved_on,
+             approved_by="tanuj" if approved_on else None, photo_no=1)
 
 
 def run(fake, mode="scheduler", attach=False):
@@ -136,6 +138,38 @@ class TestReport(unittest.TestCase):
     def test_rules_attachment_on_but_no_file(self):
         f = run(Fake(CAPS, RDS, "2026-12-07"), attach=True)
         self.assertEqual(f.sent[0]["attachments"], [])
+
+    def test_production_read_shows_approved_and_pending_not_rejected(self):
+        rds = RDS + [rd("C1", "Pending", "2026-12-05", "Creasing 1000 pcs"),
+                     rd("C2", "Rejected", "2026-12-05", "Wrong line 99")]
+        html = run(Fake(CAPS, rds, "2026-12-07"), mode="api").response["message"]["html"]
+        i = html.index("Production read from the sheets")
+        j = html.index("Not uploaded for")
+        part = html[i:j]
+        self.assertIn("Slotting 400 pcs", part)
+        self.assertIn("MAT-STE-1", part)
+        self.assertIn("Creasing 1000 pcs", part)
+        self.assertIn("pending</span>", part)
+        self.assertNotIn("Wrong line 99", part)
+
+    def test_overrides_in_window(self):
+        rds = RDS + [
+            rd("C1", "Approved", "2026-12-05", "Inserts 1260", name="PCR-1",
+               result="OVERRIDE: Cover top-up 1,260 x COVER via MAT-STE-2026-00980", approved_on="2026-12-07 07:18:00.5"),
+            rd("C1", "Approved", "2026-12-05", "Inserts old", name="PCR-OLD",
+               result="OVERRIDE: old one", approved_on="2026-12-06 09:59:00"),
+            rd("C1", "Approved", "2026-12-04", "Plain", name="PCR-2", approved_on="2026-12-07 07:20:00"),
+        ]
+        f = run(Fake(CAPS, rds, "2026-12-07"), mode="api")
+        rep = f.response["message"]
+        self.assertEqual(rep["overrides"], ["PCR-1"])
+        self.assertIn("Cover top-up 1,260 x COVER via MAT-STE-2026-00980", rep["html"])
+        self.assertIn("1 overrides", rep["subject"])
+
+    def test_no_overrides_section_when_none(self):
+        rep = run(Fake(CAPS, RDS, "2026-12-07"), mode="api").response["message"]
+        self.assertNotIn("Overrides since", rep["html"])
+        self.assertNotIn("overrides", rep["subject"])
 
     def test_html_escaped(self):
         rds = RDS + [rd("C1", "Approved", "2026-12-05", "<script>x</script>")]

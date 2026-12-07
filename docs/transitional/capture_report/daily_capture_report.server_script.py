@@ -25,6 +25,15 @@ REPORTING = ["Carton", "Computer Paper", "ETR", "Label", "Offset", "Mono Boxes",
 ATTACH_RULES = False
 RULES_PREFIX = "capture_reader_rules"
 
+# Overrides: the approval posts despite short stock and flags the reading. Until the custom field
+# override (Check) / override_note exist live, the flag is the result text starting "OVERRIDE:".
+OVERRIDE_PREFIX = "OVERRIDE:"
+REPORT_TIME = "10:00:00"   # overrides approved between yesterday and today at this time
+
+BADGE = {"Approved": '<span style="color:#1B7A45;font-weight:bold">&#10003; approved</span>',
+         "Pending": '<span style="color:#B86B00;font-weight:bold">&#9203; pending</span>',
+         "Duplicate": '<span style="color:#8A909E">= iPad</span>'}
+
 TREND_DAYS = 6       # working days in the "not uploaded" grid
 DONE_READ = ["Read", "Nothing found"]
 
@@ -36,6 +45,23 @@ def esc(s):
 
 def area_of(station):
     return str(station or "Other").split(" · ")[0].strip() or "Other"
+
+
+def area_rank(a):
+    return REPORTING.index(a) if a in REPORTING else len(REPORTING)
+
+
+def is_override(r):
+    return bool(r.get("override")) or str(r.result or "").startswith(OVERRIDE_PREFIX)
+
+
+def override_text(r):
+    if r.get("override_note"):
+        return r.override_note
+    t = str(r.result or "")
+    if t.startswith(OVERRIDE_PREFIX):
+        t = t[len(OVERRIDE_PREFIX):]
+    return t.strip()
 
 
 def ds(d):
@@ -106,12 +132,17 @@ def build(today):
     # Readings for the report day, by area
     st = {"Approved": 0, "Pending": 0, "Rejected": 0, "Duplicate": 0}
     by_area = {}
-    approved = []
+    lines = []
     pending_all = {}
+    overrides = []
+    win_from = ds(frappe.utils.add_days(today, -1)) + " " + REPORT_TIME
+    win_to = ds(today) + " " + REPORT_TIME
     for r in rds:
         cap = capmap.get(r.capture)
         a = area_of(cap.station) if cap else "Other"
         pd = ds(r.production_date) if r.production_date else (ds(cap.date) if cap else "")
+        if is_override(r) and r.approved_on and win_from <= str(r.approved_on)[:19] < win_to:
+            overrides.append([r, cap, pd])
         if r.status == "Pending":
             pa = pending_all.setdefault(pd, {})
             pa[a] = pa.get(a, 0) + 1
@@ -121,8 +152,8 @@ def build(today):
         st[s] = st[s] + 1
         row = by_area.setdefault(a, {"Approved": 0, "Pending": 0, "Rejected": 0, "Duplicate": 0})
         row[s] = row[s] + 1
-        if s == "Approved":
-            approved.append([a, r])
+        if s != "Rejected":
+            lines.append([a, (cap.station if cap else a), (r.shift or (cap.shift if cap else "") or "Day Shift"), r])
 
     todays = up.get(day, {})
     missing = [a for a in REPORTING if a not in todays]
@@ -139,7 +170,45 @@ def build(today):
              ' 10:00. Sheets uploaded for ' + str(len(REPORTING) - len(missing)) + ' of ' +
              str(len(REPORTING)) + ' areas. Lines read: <b>' + str(st["Approved"]) + ' approved</b>, <b>' +
              str(st["Pending"]) + ' pending</b>, ' + str(st["Rejected"]) + ' rejected, ' +
-             str(st["Duplicate"]) + ' duplicate.</p>')
+             str(st["Duplicate"]) + ' duplicate.' +
+             (' <b style="color:#C0392B">' + str(len(overrides)) + ' override(s)</b> since the last report.' if overrides else '') +
+             '</p>')
+
+    # 0. Overrides: approvals that posted despite short stock, since the last report
+    if overrides:
+        h.append('<h3 style="color:#C0392B;margin:16px 0 4px">Overrides since the last report: ' + str(len(overrides)) + '</h3>')
+        h.append('<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Reading</th><th ' + th +
+                 '>Day</th><th ' + th + '>Station</th><th ' + th + '>What was overridden</th><th ' + th + '>Approved by</th></tr>')
+        overrides.sort(key=lambda x: str(x[0].approved_on))
+        for o in overrides:
+            r = o[0]
+            h.append('<tr><td ' + td + '>' + esc(r.name) + '</td><td ' + td + '>' + esc(nice(o[2]) if o[2] else "") +
+                     '</td><td ' + td + '>' + esc(o[1].station if o[1] else "") + '</td><td ' + td + '>' +
+                     esc(override_text(r)) + '</td><td ' + td + '>' + esc(r.approved_by or "") + '</td></tr>')
+        h.append('</table>')
+
+    # 0b. What the sheets say happened (approved and not yet approved)
+    h.append('<h3 style="color:#2B3990;margin:16px 0 4px">Production read from the sheets, ' + esc(nice(day)) + '</h3>')
+    h.append('<p style="margin:0 0 4px;color:#4A4F5C;font-size:12px">' + BADGE["Approved"] + ' approved and posted, ' +
+             BADGE["Pending"] + ' read but not approved yet, ' + BADGE["Duplicate"] +
+             ' already posted from the iPad. Rejected lines are left out.</p>')
+    if lines:
+        lines.sort(key=lambda x: (area_rank(x[0]), x[1], x[2], x[3].photo_no or 0))
+        h.append('<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Station</th><th ' + th +
+                 '>Shift</th><th ' + th + '>What was read</th><th ' + th + '></th><th ' + th + '>Posted as</th></tr>')
+        last_area = None
+        for ln in lines:
+            r = ln[3]
+            if ln[0] != last_area:
+                last_area = ln[0]
+                h.append('<tr><td colspan="5" style="padding:8px 8px 2px;font-weight:bold;color:#1D2766">' + esc(ln[0]) + '</td></tr>')
+            s = r.status if r.status in BADGE else "Pending"
+            h.append('<tr><td ' + td + '>' + esc(ln[1]) + '</td><td ' + td + '>' + esc(str(ln[2]).split(" ")[0]) +
+                     '</td><td ' + td + '>' + esc(r.summary or r.target) + '</td><td ' + td + '>' + BADGE[s] +
+                     '</td><td ' + td + '>' + esc((r.result or "") if s == "Approved" else "") + '</td></tr>')
+        h.append('</table>')
+    else:
+        h.append('<p style="margin:0">Nothing read for this day yet.</p>')
 
     # 1. Not uploaded
     h.append('<h3 style="color:#C0392B;margin:16px 0 4px">Not uploaded for ' + esc(nice(day)) + '</h3>')
@@ -189,18 +258,6 @@ def build(today):
         h.append('</table>')
     h.append('<p style="margin:6px 0 0"><a href="' + APPROVAL_PAGE + '">Open the approval page</a></p>')
 
-    # 4. Approved lines for the day
-    h.append('<h3 style="color:#1B7A45;margin:16px 0 4px">Approved for ' + esc(nice(day)) + ': ' + str(len(approved)) + ' lines</h3>')
-    if approved:
-        h.append('<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Area</th><th ' + th +
-                 '>Line</th><th ' + th + '>Posted as</th></tr>')
-        approved.sort(key=lambda x: (x[0], x[1].photo_no or 0))
-        for pair in approved:
-            r = pair[1]
-            h.append('<tr><td ' + td + '>' + esc(pair[0]) + '</td><td ' + td + '>' + esc(r.summary or r.target) +
-                     '</td><td ' + td + '>' + esc(r.result or "") + '</td></tr>')
-        h.append('</table>')
-
     # 5. Not uploaded, last working days
     h.append('<h3 style="color:#2B3990;margin:16px 0 4px">Uploads, last ' + str(len(days)) + ' working days</h3>')
     h.append('<table style="border-collapse:collapse"><tr><th ' + th + '>Area</th>')
@@ -221,9 +278,10 @@ def build(today):
     h.append('</div>')
 
     subject = ("Production capture " + nice(day) + ": " + str(st["Approved"]) + " approved, " +
-               str(st["Pending"]) + " pending, " + str(len(missing)) + " areas not uploaded")
+               str(st["Pending"]) + " pending, " + str(len(missing)) + " areas not uploaded" +
+               (", " + str(len(overrides)) + " overrides" if overrides else ""))
     return {"day": day, "subject": subject, "html": "".join(h), "missing": missing, "counts": st,
-            "pending_total": total_pending}
+            "pending_total": total_pending, "overrides": [o[0].name for o in overrides]}
 
 
 def rules_file():

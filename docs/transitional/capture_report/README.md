@@ -20,7 +20,14 @@ uploaded for it), so Monday's report covers Saturday.
 - By area: sheets per shift and the reading lines Approved / Pending / Rejected / Duplicate. Lines are
   counted by their `production_date` (the capture date when empty).
 - Waiting for approval: every Pending line, all days, by production day and area.
-- Approved lines for the day with the Stock Entry they posted (`result`).
+- Overrides since the last report (yesterday 10:00 to today 10:00 by `approved_on`): approvals that
+  posted despite short stock (covers on inserts, folds on folding, inputs on packing) with an automatic
+  top-up. A reading counts when its `result` starts with `OVERRIDE:` (the approval writes that); the
+  text after it is shown. If the `override` / `override_note` custom fields are added later, add them
+  to the `fields` list in `load()` and they are used too.
+- Production read from the sheets: every non-rejected line of the day by area, station and shift, as
+  the reader summarised it, marked approved (with the Stock Entry it posted), pending, or already
+  posted from the iPad.
 - A grid of uploads per area for the last six working days.
 
 It only reads. Recipients are `RECIPIENTS` at the top of the script.
