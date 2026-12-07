@@ -1,0 +1,223 @@
+# Daily production capture report: Server Script body (live-only, see README.md).
+#
+# Live records built from this one file:
+#   - "Capture Daily Report"          Scheduler Event, Cron "0 10 * * *" (site time zone, Africa/Nairobi)
+#   - "Capture Daily Report Preview"  API, api_method capture_daily_report (MODE = "api")
+#
+# safe_exec rules apply: no imports, no names starting with an underscore.
+# It reads only. The one thing it does is send an email.
+
+MODE = "scheduler"   # the API copy sets "api"
+
+RECIPIENTS = ["tanuj.haria@vimit.com"]
+SITE = "https://vimitconverters.frappe.cloud"
+APPROVAL_PAGE = SITE + "/production-v3/scanned"
+DAY_PAGE = SITE + "/production-v3/daily"
+
+# Same list the /capture page uses for its In / Missing panel (REPORTING there).
+REPORTING = ["Carton", "Computer Paper", "ETR", "Label", "Offset", "Mono Boxes", "Ruling",
+             "Folding / Inserts / Packing", "General Stationery", "Stores - Inks", "Finished Goods"]
+
+TREND_DAYS = 6       # working days in the "not uploaded" grid
+DONE_READ = ["Read", "Nothing found"]
+
+
+def esc(s):
+    s = "" if s is None else str(s)
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace('"', "&quot;")
+
+
+def area_of(station):
+    return str(station or "Other").split(" · ")[0].strip() or "Other"
+
+
+def ds(d):
+    return str(frappe.utils.getdate(d))
+
+
+def nice(d):
+    return frappe.utils.getdate(d).strftime("%a %d %b")
+
+
+def working_days_back(start, n, have):
+    # Mon to Sat are working days; a Sunday counts only if something was uploaded for it.
+    out = []
+    d = frappe.utils.getdate(start)
+    guard = 0
+    while len(out) < n and guard < 40:
+        if d.weekday() != 6 or ds(d) in have:
+            out.append(ds(d))
+        d = frappe.utils.add_days(d, -1)
+        d = frappe.utils.getdate(d)
+        guard += 1
+    return out
+
+
+def report_day(today, have):
+    # The production day the 10:00 report is about: the last working day before today.
+    return working_days_back(frappe.utils.add_days(today, -1), 1, have)[0]
+
+
+def load(since):
+    caps = frappe.get_all("Daily Production Capture",
+                          filters={"date": [">=", since]},
+                          fields=["name", "date", "shift", "station", "read_status", "creation"],
+                          limit_page_length=0)
+    capmap = {}
+    for c in caps:
+        capmap[c.name] = c
+    rds = frappe.get_all("VCL Capture Reading",
+                         fields=["name", "capture", "status", "target", "production_date", "shift",
+                                 "summary", "result", "approved_by", "approved_on", "photo_no"],
+                         limit_page_length=0)
+    return caps, capmap, rds
+
+
+def build(today):
+    since = frappe.utils.add_days(today, -30)
+    caps, capmap, rds = load(since)
+    have = set([ds(c.date) for c in caps])
+    day = report_day(today, have)
+    days = working_days_back(day, TREND_DAYS, have)
+
+    # Uploads by day and area
+    up = {}
+    for c in caps:
+        k = ds(c.date)
+        a = area_of(c.station)
+        up.setdefault(k, {}).setdefault(a, []).append(c)
+
+    # Readings for the report day, by area
+    st = {"Approved": 0, "Pending": 0, "Rejected": 0, "Duplicate": 0}
+    by_area = {}
+    approved = []
+    pending_all = {}
+    for r in rds:
+        cap = capmap.get(r.capture)
+        a = area_of(cap.station) if cap else "Other"
+        pd = ds(r.production_date) if r.production_date else (ds(cap.date) if cap else "")
+        if r.status == "Pending":
+            pa = pending_all.setdefault(pd, {})
+            pa[a] = pa.get(a, 0) + 1
+        if pd != day:
+            continue
+        s = r.status if r.status in st else "Pending"
+        st[s] = st[s] + 1
+        row = by_area.setdefault(a, {"Approved": 0, "Pending": 0, "Rejected": 0, "Duplicate": 0})
+        row[s] = row[s] + 1
+        if s == "Approved":
+            approved.append([a, r])
+
+    todays = up.get(day, {})
+    missing = [a for a in REPORTING if a not in todays]
+    unread = [c for c in caps if ds(c.date) == day and (c.read_status or "") not in DONE_READ]
+
+    # ---------- HTML ----------
+    td = 'style="padding:4px 8px;border-bottom:1px solid #e3e6ee"'
+    th = 'style="padding:4px 8px;border-bottom:2px solid #2B3990;text-align:left;background:#EEF0FB"'
+    num = 'style="padding:4px 8px;border-bottom:1px solid #e3e6ee;text-align:right"'
+    h = []
+    h.append('<div style="font-family:Arial,sans-serif;font-size:14px;color:#1C1C1E;max-width:760px">')
+    h.append('<h2 style="color:#2B3990;margin:0 0 4px">Production capture: ' + esc(nice(day)) + '</h2>')
+    h.append('<p style="margin:0 0 12px;color:#4A4F5C">Report of ' + esc(nice(today)) +
+             ' 10:00. Sheets uploaded for ' + str(len(REPORTING) - len(missing)) + ' of ' +
+             str(len(REPORTING)) + ' areas. Lines read: <b>' + str(st["Approved"]) + ' approved</b>, <b>' +
+             str(st["Pending"]) + ' pending</b>, ' + str(st["Rejected"]) + ' rejected, ' +
+             str(st["Duplicate"]) + ' duplicate.</p>')
+
+    # 1. Not uploaded
+    h.append('<h3 style="color:#C0392B;margin:16px 0 4px">Not uploaded for ' + esc(nice(day)) + '</h3>')
+    if missing:
+        h.append('<p style="margin:0">' + esc(", ".join(missing)) + '</p>')
+    else:
+        h.append('<p style="margin:0">Every area has uploaded.</p>')
+    if unread:
+        h.append('<p style="margin:4px 0 0;color:#B86B00">' + str(len(unread)) +
+                 ' uploaded sheet(s) not read yet: ' +
+                 esc(", ".join([area_of(c.station) + " (" + (c.read_status or "waiting") + ")" for c in unread])) + '</p>')
+
+    # 2. By area for the day
+    h.append('<h3 style="color:#2B3990;margin:16px 0 4px">By area, ' + esc(nice(day)) + '</h3>')
+    h.append('<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Area</th><th ' + th +
+             '>Sheets</th><th ' + th + '>Approved</th><th ' + th + '>Pending</th><th ' + th +
+             '>Rejected</th><th ' + th + '>Duplicate</th></tr>')
+    areas = list(REPORTING) + sorted([a for a in set(list(todays.keys()) + list(by_area.keys())) if a not in REPORTING])
+    for a in areas:
+        sheets = todays.get(a, [])
+        row = by_area.get(a, {"Approved": 0, "Pending": 0, "Rejected": 0, "Duplicate": 0})
+        if sheets:
+            shifts = {}
+            for c in sheets:
+                sh = (c.shift or "Day Shift").split(" ")[0]
+                shifts[sh] = shifts.get(sh, 0) + 1
+            sheet_txt = ", ".join([str(shifts[k]) + " " + k.lower() for k in sorted(shifts.keys())])
+        else:
+            sheet_txt = '<span style="color:#C0392B;font-weight:bold">Missing</span>'
+        h.append('<tr><td ' + td + '>' + esc(a) + '</td><td ' + td + '>' + sheet_txt + '</td><td ' + num + '>' +
+                 str(row["Approved"]) + '</td><td ' + num + '>' +
+                 ('<b style="color:#B86B00">' + str(row["Pending"]) + '</b>' if row["Pending"] else '0') +
+                 '</td><td ' + num + '>' + str(row["Rejected"]) + '</td><td ' + num + '>' + str(row["Duplicate"]) + '</td></tr>')
+    h.append('</table>')
+
+    # 3. Pending backlog, all days
+    total_pending = sum([sum(v.values()) for v in pending_all.values()])
+    h.append('<h3 style="color:#B86B00;margin:16px 0 4px">Waiting for approval, all days: ' + str(total_pending) + ' lines</h3>')
+    if total_pending:
+        h.append('<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Production day</th><th ' + th +
+                 '>Pending lines by area</th><th ' + th + '>Total</th></tr>')
+        for pd in sorted(pending_all.keys()):
+            parts = pending_all[pd]
+            txt = ", ".join([a + " " + str(parts[a]) for a in sorted(parts.keys())])
+            h.append('<tr><td ' + td + '>' + esc(nice(pd) if pd else "No date") + '</td><td ' + td + '>' + esc(txt) +
+                     '</td><td ' + num + '>' + str(sum(parts.values())) + '</td></tr>')
+        h.append('</table>')
+    h.append('<p style="margin:6px 0 0"><a href="' + APPROVAL_PAGE + '">Open the approval page</a></p>')
+
+    # 4. Approved lines for the day
+    h.append('<h3 style="color:#1B7A45;margin:16px 0 4px">Approved for ' + esc(nice(day)) + ': ' + str(len(approved)) + ' lines</h3>')
+    if approved:
+        h.append('<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Area</th><th ' + th +
+                 '>Line</th><th ' + th + '>Posted as</th></tr>')
+        approved.sort(key=lambda x: (x[0], x[1].photo_no or 0))
+        for pair in approved:
+            r = pair[1]
+            h.append('<tr><td ' + td + '>' + esc(pair[0]) + '</td><td ' + td + '>' + esc(r.summary or r.target) +
+                     '</td><td ' + td + '>' + esc(r.result or "") + '</td></tr>')
+        h.append('</table>')
+
+    # 5. Not uploaded, last working days
+    h.append('<h3 style="color:#2B3990;margin:16px 0 4px">Uploads, last ' + str(len(days)) + ' working days</h3>')
+    h.append('<table style="border-collapse:collapse"><tr><th ' + th + '>Area</th>')
+    for d in reversed(days):
+        h.append('<th ' + th + '>' + esc(nice(d)) + '</th>')
+    h.append('</tr>')
+    for a in REPORTING:
+        h.append('<tr><td ' + td + '>' + esc(a) + '</td>')
+        for d in reversed(days):
+            n = len(up.get(d, {}).get(a, []))
+            cell = str(n) if n else '<span style="color:#C0392B">&#10007;</span>'
+            h.append('<td ' + num + '>' + cell + '</td>')
+        h.append('</tr>')
+    h.append('</table>')
+
+    h.append('<p style="margin:16px 0 0;color:#8A909E;font-size:12px">Sheets are counted by the date chosen on upload. '
+             'Lines count by their production date. Day view: <a href="' + DAY_PAGE + '">' + DAY_PAGE + '</a></p>')
+    h.append('</div>')
+
+    subject = ("Production capture " + nice(day) + ": " + str(st["Approved"]) + " approved, " +
+               str(st["Pending"]) + " pending, " + str(len(missing)) + " areas not uploaded")
+    return {"day": day, "subject": subject, "html": "".join(h), "missing": missing, "counts": st,
+            "pending_total": total_pending}
+
+
+def send(rep):
+    frappe.sendmail(recipients=RECIPIENTS, subject=rep["subject"], message=rep["html"], now=True)
+
+
+if MODE == "scheduler":
+    send(build(frappe.utils.today()))
+else:
+    rep = build(frappe.form_dict.get("today") or frappe.utils.today())
+    if frappe.form_dict.get("send"):
+        send(rep)
+    frappe.response["message"] = rep
