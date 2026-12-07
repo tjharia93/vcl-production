@@ -21,8 +21,10 @@ def now_eat(utc_now=None):
 
 def in_reading_hours(when, start_hour, end_hour):
 	"""True from start_hour:00 up to (not including) end_hour:00, EAT. vcl-intranet read 06:00 to 22:59."""
-	start_hour = 6 if start_hour in (None, "") else int(start_hour)
-	end_hour = 23 if end_hour in (None, "") else int(end_hour)
+	start_hour = int(start_hour or 0)
+	end_hour = int(end_hour or 0)
+	if end_hour <= start_hour:  # unset (a Single saved before the fields existed reads 0 / 0) or nonsense: the default
+		start_hour, end_hour = 6, 23
 	return start_hour <= when.hour < end_hour
 
 
