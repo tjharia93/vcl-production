@@ -24,6 +24,10 @@ class TestTimes(unittest.TestCase):
 		self.assertTrue(rules.in_reading_hours(dt.datetime(2026, 12, 7, 6), None, ""))
 		self.assertFalse(rules.in_reading_hours(dt.datetime(2026, 12, 7, 23), None, ""))
 
+	def test_zero_hours_from_an_old_single_fall_back_too(self):
+		self.assertTrue(rules.in_reading_hours(dt.datetime(2026, 12, 7, 10), 0, 0))
+		self.assertFalse(rules.in_reading_hours(dt.datetime(2026, 12, 7, 2), 0, 0))
+
 	def test_learning_runs_on_the_2230_tick_only(self):
 		self.assertTrue(rules.is_learning_time(dt.datetime(2026, 12, 7, 22, 30)))
 		self.assertFalse(rules.is_learning_time(dt.datetime(2026, 12, 7, 21, 30)))
