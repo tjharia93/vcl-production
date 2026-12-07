@@ -28,6 +28,11 @@ def after_install():
 	# stamped done without running.
 	production_floor.after_install()
 
+	# Always-on capture reading: its service user (a record outside the app's doctypes).
+	from production_log.capture_reader.install import ensure_service_user
+
+	ensure_service_user()
+
 	# TRK-00342: the Release to Production role. Reaches outside the app's
 	# doctypes (Role), so it is called here as well as from its patch.
 	from production_log.patches.v10_7 import add_release_to_production_role
@@ -78,6 +83,9 @@ def after_migrate():
 	backfill_die_setup_status()
 	retire_dies_stopgap_client_script()
 	production_floor.after_migrate()
+	from production_log.capture_reader.install import ensure_service_user
+
+	ensure_service_user()
 	# §1 grandfather stamp: runs here, not in a patch, so it retries on every
 	# migrate until the migration authority is set and every spec is stamped.
 	from production_log.job_card_tracking import cps_lifecycle

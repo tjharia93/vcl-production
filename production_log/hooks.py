@@ -123,6 +123,12 @@ doctype_js = {
 # the same rules. Every handler is inert until Selling Settings
 # custom_cps_control_enabled is ticked.
 doc_events = {
+	# Always-on capture reading: an upload queues its read. Inert until
+	# Capture Reader Settings > Enabled is ticked. See capture_reader/jobs.py.
+	"Daily Production Capture": {
+		"after_insert": "production_log.capture_reader.jobs.on_capture_saved",
+		"on_update": "production_log.capture_reader.jobs.on_capture_saved",
+	},
 	"Workstation Type": {
 		"validate": "production_log.api.workstation_type.validate_stage_position",
 	},
@@ -196,6 +202,16 @@ scheduler_events = {
 		# Monday. Mails only when the refusal set actually changes.
 		"30 3 * * *": [  # 03:30 UTC = 06:30 EAT
 			"production_log.job_card_tracking.cps_price_mirror.scheduled_daily_run",
+		],
+		# Capture reader (inert until Capture Reader Settings > Enabled): queue waiting
+		# captures and free stuck claims; and the nightly lessons, which run only on
+		# the 22:30 EAT tick (the code checks Nairobi time itself, so the scheduler's
+		# time zone does not matter).
+		"*/5 * * * *": [
+			"production_log.capture_reader.jobs.sweep",
+		],
+		"30 * * * *": [
+			"production_log.capture_reader.jobs.nightly_learn",
 		],
 	},
 }

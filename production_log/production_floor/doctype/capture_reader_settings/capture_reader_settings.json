@@ -1,0 +1,148 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-07 00:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 0,
+ "engine": "InnoDB",
+ "field_order": [
+  "section_switch",
+  "enabled",
+  "anthropic_api_key",
+  "service_user",
+  "column_break_switch",
+  "reading_from_hour",
+  "reading_to_hour",
+  "daily_capture_limit",
+  "stale_claim_minutes",
+  "section_models",
+  "strong_model",
+  "column_break_models",
+  "cheap_model",
+  "section_status",
+  "lessons_last_run",
+  "last_activity"
+ ],
+ "fields": [
+  {
+   "fieldname": "section_switch",
+   "fieldtype": "Section Break",
+   "label": "Switch"
+  },
+  {
+   "default": "0",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "description": "Read capture photos on this server. Untick to stop every read at once (the vcl-intranet reader can then take over again)."
+  },
+  {
+   "fieldname": "anthropic_api_key",
+   "fieldtype": "Password",
+   "label": "Claude API Key",
+   "description": "From the Claude Console. Stored encrypted; never shown again."
+  },
+  {
+   "fieldname": "service_user",
+   "fieldtype": "Link",
+   "options": "User",
+   "label": "Run As",
+   "description": "Readings and lesson edits are signed by this user. Needs the VCL Production User role."
+  },
+  {
+   "fieldname": "column_break_switch",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "6",
+   "fieldname": "reading_from_hour",
+   "fieldtype": "Int",
+   "label": "Read From (hour, EAT)"
+  },
+  {
+   "default": "23",
+   "fieldname": "reading_to_hour",
+   "fieldtype": "Int",
+   "label": "Read Until (hour, EAT)",
+   "description": "Photos uploaded outside these hours are read at the next start."
+  },
+  {
+   "default": "50",
+   "fieldname": "daily_capture_limit",
+   "fieldtype": "Int",
+   "label": "Most Captures a Day",
+   "description": "A guard against a runaway loop. 0 = no limit."
+  },
+  {
+   "default": "15",
+   "fieldname": "stale_claim_minutes",
+   "fieldtype": "Int",
+   "label": "Free a Stuck Claim After (minutes)"
+  },
+  {
+   "fieldname": "section_models",
+   "fieldtype": "Section Break",
+   "label": "Models",
+   "collapsible": 1
+  },
+  {
+   "default": "claude-sonnet-5-5",
+   "fieldname": "strong_model",
+   "fieldtype": "Data",
+   "label": "Strong Model",
+   "description": "Grid sheets, job cards, turning photos upright, nightly lessons."
+  },
+  {
+   "fieldname": "column_break_models",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "claude-haiku-5-5",
+   "fieldname": "cheap_model",
+   "fieldtype": "Data",
+   "label": "Cheap Model",
+   "description": "Notebook pages: Folding / Inserts / Packing, Finished Goods."
+  },
+  {
+   "fieldname": "section_status",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
+   "fieldname": "lessons_last_run",
+   "fieldtype": "Datetime",
+   "label": "Lessons Last Run",
+   "read_only": 1
+  },
+  {
+   "fieldname": "last_activity",
+   "fieldtype": "Small Text",
+   "label": "Last Activity",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "issingle": 1,
+ "links": [],
+ "modified": "2026-12-07 00:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Production Floor",
+ "name": "Capture Reader Settings",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}
