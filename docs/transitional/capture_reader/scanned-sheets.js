@@ -196,8 +196,8 @@
     Array.prototype.forEach.call($('scn-tabs').children, function (b) { b.onclick = function () { S.view = b.getAttribute('data-v'); draw(); }; });
   }
   function showLine(r) {
-    // an "Already posted" duplicate is settled (07/12/2026): it shows under All sheets with Keep, not in the To check list
-    if (S.view === 'pending') return r.status === 'Pending' || (r.status === 'Duplicate' && !/^Already posted/.test(r.result || ''));
+    // an "Already posted" / "Already captured" duplicate is settled (07/12/2026): it shows under All sheets with Keep, not in the To check list
+    if (S.view === 'pending') return r.status === 'Pending' || (r.status === 'Duplicate' && !/^Already (posted|captured)/.test(r.result || ''));
     if (S.view === 'doubt') return r.status === 'Pending' && (r.confidence === 'Low' || !!r.doubts);
     if (S.view === 'done') return r.status === 'Approved';
     return true;
@@ -386,7 +386,7 @@
       '<button class="btn pri" data-a="pg" data-d="1"' + (idx >= pages.length - 1 ? ' disabled' : '') + '>Next photo &#8250;</button></div>';
   }
   // 07/12/2026: one tap for the clean lines of a photo; anything with a doubt, a low read, a duplicate or a failed check stays for line review
-  function isClean(r) { return r.confidence !== 'Low' && !String(r.doubts || '').trim() && !S.dup[r.name] && !(S.msgs[r.name] || []).some(function (m) { return m[0] === 'e'; }); }
+  function isClean(r) { return r.confidence !== 'Low' && !String(r.doubts || '').trim() && !S.dup[r.name] && !/^Changed since approval/.test(r.result || '') && !(S.msgs[r.name] || []).some(function (m) { return m[0] === 'e'; }); }
   function cleanN(rows) { return rows.filter(isClean).length; }
   function capHtml(cap, only) {
     var onPhoto = function (r) { if (only == null) return true; var p = (parseInt(r.photo_no, 10) || 1) - 1; if (p < 0 || p >= Math.max(cap.photos.length, 1)) p = 0; return p === only; };

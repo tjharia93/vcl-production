@@ -1,7 +1,7 @@
 # Server Script "Capture Reader API" (type API, method capture_reader)  ->  /api/method/capture_reader
 # Scanned sheets: the photo reader (reader.py on vcl-intranet) files what it read from a Daily Production Capture
 # as VCL Capture Reading rows (status Pending). People check them on /production-v3/scanned and approve.
-# actions: queue | claim | submit | fail | list | save | reject | reopen | mark | approve | set_aside
+# actions: queue | claim | submit | fail | list | save | reject | reopen | mark | approve | set_aside | recheck
 # Exercise-book rows (eb_*) are posted by the page through production_logs (action post), then recorded here with "mark".
 # Ruling, floor and other rows are written by "approve" here. test=1 writes, then throws so nothing is kept.
 # Sandbox rules (safe_exec): no imports, no names starting with "_", no "x[k] += 1", no tuple-unpacking assignment.
@@ -228,6 +228,102 @@ def posted_twin(target, date, shift, d):
     return ""
 
 
+# 07/12/2026 (Tanuj): the floor keeps writing in the same book, so a page is photographed again on later days. A line that was
+# already captured (same kind, date, shift, who/what, see same_line) is filed as Duplicate "Already captured as ..." and never waits
+# for a person. If its figures differ from the earlier line, it waits flagged "Changed since approval" with old and new figures.
+QTY_FIELDS = {"eb_folding": ["qty"], "eb_inserts": ["qty"], "eb_printing": ["qty"], "eb_transfers": ["qty"], "eb_packing": ["qty", "loose"],
+              "ruling": ["full_reams", "balance_sheets"], "floor": ["actual_qty"]}
+
+
+def first_word(v):
+    w = "".join([ch if ch.isalnum() else " " for ch in txt(v).lower()]).split()
+    return w[0] if w else ""
+
+
+def same_line(target, d, od):
+    """Same piece of work on the sheet (not the figures): who / what / where."""
+    if target.startswith("eb_"):
+        if eb_group(d) != eb_group(od) or not eb_group(d):
+            return False
+        if target == "eb_printing":
+            return txt(d.get("machine")).lower() == txt(od.get("machine")).lower()
+        if target == "eb_transfers":
+            return txt(d.get("from")).lower()[:1] == txt(od.get("from")).lower()[:1]
+        return first_word(d.get("name")) != "" and first_word(d.get("name")) == first_word(od.get("name"))
+    if target == "ruling":
+        return txt(d.get("machine")).lower() == txt(od.get("machine")).lower() and hms(d.get("start_time")) != "" and hms(d.get("start_time")) == hms(od.get("start_time"))
+    if target == "floor":
+        if txt(d.get("machine")).lower() != txt(od.get("machine")).lower():
+            return False
+        jc = txt(d.get("job_card"))
+        if jc or txt(od.get("job_card")):
+            return jc == txt(od.get("job_card"))
+        return first_word(d.get("customer")) != "" and first_word(d.get("customer")) == first_word(od.get("customer"))
+    return False
+
+
+def figures(target, d):
+    return [num(d.get(f)) for f in QTY_FIELDS.get(target, [])]
+
+
+def captured_before(target, date, shift, d, capture, before):
+    """[status, note] when this line was already captured on another photo; [] when it is new.
+    status "Duplicate" = same figures; "Changed" = same line, different figures."""
+    if target not in QTY_FIELDS:
+        return []
+    f = [["target", "=", target], ["production_date", "=", date], ["capture", "!=", capture], ["status", "in", ["Approved", "Pending"]]]
+    if shift:
+        f.append(["shift", "=", shift])
+    if before:
+        f.append(["creation", "<", before])
+    changed = []
+    for o in frappe.get_all(READ, filters=f, fields=["name", "capture", "status", "data", "result"], order_by="creation asc", limit_page_length=300):
+        od = jload(o.data, {})
+        if txt(od.get("_hold")) or not same_line(target, d, od):
+            continue
+        if figures(target, d) == figures(target, od):
+            if o.status == "Pending" and str(o.result or "").startswith("Changed since approval"):
+                continue
+            return ["Duplicate", "Already captured as " + o.name + " on " + o.capture + " (" + o.status + "). Set aside when read."]
+        if o.status == "Approved" and not changed:
+            was = ", ".join([k + " " + txt(od.get(k)) for k in QTY_FIELDS[target]])
+            now = ", ".join([k + " " + txt(d.get(k)) for k in QTY_FIELDS[target]])
+            changed = ["Changed", "Changed since approval: " + o.name + " on " + o.capture + " had " + was + "; this photo reads " + now + ". A correction, or a misread?"]
+    return changed
+
+
+def do_recheck():
+    """Run the already-captured / already-posted checks over Pending lines (dry run unless apply=1)."""
+    need_role()
+    apply = str(args.get("apply") or "") == "1"
+    f = {"status": "Pending"}
+    if args.get("from"):
+        f["production_date"] = [">=", ymd(args.get("from"))]
+    out = {"duplicate": [], "changed": [], "posted": [], "apply": apply}
+    for r in frappe.get_all(READ, filters=f, fields=["name", "capture", "target", "production_date", "shift", "data", "creation", "result"], order_by="creation asc", limit_page_length=0):
+        d = jload(r.data, {})
+        if txt(d.get("_hold")) or str(r.result or "").startswith("Changed since approval") or str(r.result or "").startswith("Marked as a real second line"):
+            continue
+        date = str(r.production_date)[:10]
+        se = posted_twin(r.target, date, r.shift, d) if r.target in EB_STATION else ""
+        if se:
+            out["posted"].append([r.name, se])
+            if apply:
+                frappe.db.set_value(READ, r.name, {"status": "Duplicate", "result": "Already posted as " + se + " (set aside on recheck by " + user + ")."})
+            continue
+        hit = captured_before(r.target, date, r.shift, d, r.capture, str(r.creation))
+        if hit and hit[0] == "Duplicate":
+            out["duplicate"].append([r.name, hit[1]])
+            if apply:
+                frappe.db.set_value(READ, r.name, {"status": "Duplicate", "result": hit[1].replace("Set aside when read.", "Set aside on recheck by " + user + ".")})
+        elif hit:
+            out["changed"].append([r.name, hit[1]])
+            if apply:
+                frappe.db.set_value(READ, r.name, {"result": hit[1]})
+    out["counts"] = {"posted": len(out["posted"]), "duplicate": len(out["duplicate"]), "changed": len(out["changed"])}
+    return out
+
+
 def do_submit():
     need_role()
     c = capture_row(args.get("capture"))
@@ -277,6 +373,13 @@ def do_submit():
             if se:
                 status = "Duplicate"
                 note = "Already posted as " + se + " (same date, shift, book and quantity; set aside when read)."
+        if status == "Pending":
+            hit = captured_before(target, date, shift, d, c.name, "")
+            if hit and hit[0] == "Duplicate":
+                status = "Duplicate"
+                note = hit[1]
+            elif hit:
+                note = hit[1]
         doc = frappe.get_doc({
             "doctype": READ, "capture": c.name, "photo": r.get("photo") or "", "photo_no": whole(r.get("photo_no")), "area": c.station,
             "target": target, "production_date": date, "shift": shift, "summary": summary(target, d), "data": json.dumps(d),
@@ -1373,6 +1476,8 @@ elif action == "hold":
     frappe.response["message"] = do_hold()
 elif action == "release":
     frappe.response["message"] = do_release()
+elif action == "recheck":
+    frappe.response["message"] = do_recheck()
 elif action == "set_aside":
     frappe.response["message"] = do_set_aside()
 elif action == "reopen":
