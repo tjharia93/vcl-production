@@ -6,6 +6,7 @@
 #
 # safe_exec rules apply: no imports, no names starting with an underscore.
 # It reads only. The one thing it does is send an email.
+# Source: tjharia93/vcl-production docs/transitional/capture_report/
 
 MODE = "scheduler"   # the API copy sets "api"
 
@@ -17,6 +18,12 @@ DAY_PAGE = SITE + "/production-v3/daily"
 # Same list the /capture page uses for its In / Missing panel (REPORTING there).
 REPORTING = ["Carton", "Computer Paper", "ETR", "Label", "Offset", "Mono Boxes", "Ruling",
              "Folding / Inserts / Packing", "General Stationery", "Stores - Inks", "Finished Goods"]
+
+# Optional attachment: the reader's current rule set. Off until the reader uploads it.
+# When on, the newest File whose file_name starts with RULES_PREFIX goes with the email.
+# learn.py (or the in-app reader later) uploads it after its 22:30 run, e.g. capture_reader_rules_2026-12-07.md.
+ATTACH_RULES = False
+RULES_PREFIX = "capture_reader_rules"
 
 TREND_DAYS = 6       # working days in the "not uploaded" grid
 DONE_READ = ["Read", "Nothing found"]
@@ -35,8 +42,14 @@ def ds(d):
     return str(frappe.utils.getdate(d))
 
 
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
 def nice(d):
-    return frappe.utils.getdate(d).strftime("%a %d %b")
+    # strftime is not usable in safe_exec (it imports), so the label is built by hand.
+    d = frappe.utils.getdate(d)
+    return WEEKDAYS[d.weekday()] + " " + str(d.day).zfill(2) + " " + MONTHS[d.month - 1]
 
 
 def working_days_back(start, n, have):
@@ -70,12 +83,15 @@ def load(since):
                          fields=["name", "capture", "status", "target", "production_date", "shift",
                                  "summary", "result", "approved_by", "approved_on", "photo_no"],
                          limit_page_length=0)
-    return caps, capmap, rds
+    return {"caps": caps, "capmap": capmap, "rds": rds}
 
 
 def build(today):
     since = frappe.utils.add_days(today, -30)
-    caps, capmap, rds = load(since)
+    data = load(since)
+    caps = data["caps"]
+    capmap = data["capmap"]
+    rds = data["rds"]
     have = set([ds(c.date) for c in caps])
     day = report_day(today, have)
     days = working_days_back(day, TREND_DAYS, have)
@@ -188,12 +204,12 @@ def build(today):
     # 5. Not uploaded, last working days
     h.append('<h3 style="color:#2B3990;margin:16px 0 4px">Uploads, last ' + str(len(days)) + ' working days</h3>')
     h.append('<table style="border-collapse:collapse"><tr><th ' + th + '>Area</th>')
-    for d in reversed(days):
+    for d in days[::-1]:
         h.append('<th ' + th + '>' + esc(nice(d)) + '</th>')
     h.append('</tr>')
     for a in REPORTING:
         h.append('<tr><td ' + td + '>' + esc(a) + '</td>')
-        for d in reversed(days):
+        for d in days[::-1]:
             n = len(up.get(d, {}).get(a, []))
             cell = str(n) if n else '<span style="color:#C0392B">&#10007;</span>'
             h.append('<td ' + num + '>' + cell + '</td>')
@@ -210,8 +226,26 @@ def build(today):
             "pending_total": total_pending}
 
 
+def rules_file():
+    if not ATTACH_RULES:
+        return None
+    rows = frappe.get_all("File", filters={"file_name": ["like", RULES_PREFIX + "%"]},
+                          fields=["name", "file_name", "creation"], order_by="creation desc",
+                          limit_page_length=1)
+    return rows[0] if rows else None
+
+
 def send(rep):
-    frappe.sendmail(recipients=RECIPIENTS, subject=rep["subject"], message=rep["html"], now=True)
+    message = rep["html"]
+    attachments = []
+    f = rules_file()
+    if f:
+        attachments = [{"fid": f.name}]
+        message = message + ('<p style="color:#8A909E;font-size:12px">Attached: reading rules ' +
+                             esc(f.file_name) + ' (uploaded ' + esc(str(f.creation)[:16]) + ').</p>')
+    # No **kwargs: RestrictedPython routes those through a guard Frappe may not provide.
+    frappe.sendmail(recipients=RECIPIENTS, subject=rep["subject"], message=message,
+                    attachments=attachments, now=True)
 
 
 if MODE == "scheduler":

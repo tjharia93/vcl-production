@@ -42,7 +42,11 @@ class Fake:
         self.response = {}
         self.sent = []
 
-    def get_all(self, doctype, filters=None, fields=None, limit_page_length=None):
+    files = []
+
+    def get_all(self, doctype, filters=None, fields=None, limit_page_length=None, order_by=None):
+        if doctype == "File":
+            return list(self.files)
         if doctype == "Daily Production Capture":
             since = getdate(filters["date"][1])
             return [c for c in self.caps if getdate(c.date) >= since]
@@ -62,8 +66,10 @@ def rd(capture, status, pdate=None, summary="line"):
              photo_no=1)
 
 
-def run(fake, mode="scheduler"):
+def run(fake, mode="scheduler", attach=False):
     src = SRC.replace('MODE = "scheduler"', 'MODE = "%s"' % mode)
+    if attach:
+        src = src.replace("ATTACH_RULES = False", "ATTACH_RULES = True")
     exec(compile(src, "script", "exec"), {"frappe": fake})
     return fake
 
@@ -114,6 +120,23 @@ class TestReport(unittest.TestCase):
         self.assertEqual(rep["day"], "2026-12-07")
         self.assertEqual(len(rep["missing"]), 11)
 
+    def test_rules_attachment_off_by_default(self):
+        f = Fake(CAPS, RDS, "2026-12-07")
+        f.files = [D(name="F1", file_name="capture_reader_rules_2026-12-06.md", creation="2026-12-06 22:31:00")]
+        run(f)
+        self.assertEqual(f.sent[0]["attachments"], [])
+
+    def test_rules_attachment_when_on(self):
+        f = Fake(CAPS, RDS, "2026-12-07")
+        f.files = [D(name="F1", file_name="capture_reader_rules_2026-12-06.md", creation="2026-12-06 22:31:00")]
+        run(f, attach=True)
+        self.assertEqual(f.sent[0]["attachments"], [{"fid": "F1"}])
+        self.assertIn("capture_reader_rules_2026-12-06.md", f.sent[0]["message"])
+
+    def test_rules_attachment_on_but_no_file(self):
+        f = run(Fake(CAPS, RDS, "2026-12-07"), attach=True)
+        self.assertEqual(f.sent[0]["attachments"], [])
+
     def test_html_escaped(self):
         rds = RDS + [rd("C1", "Approved", "2026-12-05", "<script>x</script>")]
         f = run(Fake(CAPS, rds, "2026-12-07"), mode="api")
@@ -124,7 +147,22 @@ class TestReport(unittest.TestCase):
             from RestrictedPython import compile_restricted
         except ImportError:
             self.skipTest("RestrictedPython not installed")
-        compile_restricted(SRC, "<serverscript>", "exec")
+        code = compile_restricted(SRC, "<serverscript>", "exec")
+
+        def names(co):
+            out = set(co.co_names)
+            for c in co.co_consts:
+                if hasattr(c, "co_names"):
+                    out |= names(c)
+            return out
+
+        # Frappe's safe_exec does not provide this guard: tuple unpacking of a call fails live.
+        self.assertNotIn("_unpack_sequence_", names(code))
+        # strftime imports inside safe_exec and fails with KeyError: '__import__'.
+        self.assertNotIn("strftime", names(code))
+        # Builtins missing from Frappe's safe_exec that have bitten this script.
+        self.assertNotIn("reversed", names(code))
+        self.assertNotIn("_apply_", names(code))
 
 
 if __name__ == "__main__":

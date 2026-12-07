@@ -25,10 +25,19 @@ uploaded for it), so Monday's report covers Saturday.
 
 It only reads. Recipients are `RECIPIENTS` at the top of the script.
 
+Installed live on 2026-12-07 (07:03 EAT test email sent); first scheduled run 2026-12-08 10:00 EAT.
+
+## Optional attachment: the reading rules
+`ATTACH_RULES = False` for now. Set it to `True` (in the Scheduler Event copy) once the reader uploads
+its rule set as a File named `capture_reader_rules...` (e.g. `capture_reader_rules_2026-12-07.md`, one per
+nightly `learn.py` run, with what changed overnight at the top). The newest such File is attached by
+its id; no file content is read by the script.
+
 ## Changing it
 Edit the file here, run the tests, then paste the body into both live records (set `MODE = "api"` in
 the preview). The tests run the body against a fake `frappe` and through RestrictedPython, which
-refuses things `safe_exec` refuses (imports, `x[k] += 1`, names starting with `_`):
+refuses things `safe_exec` refuses (imports, `x[k] += 1`, names starting with `_`), and check
+for the ones that only failed live: `a, b = f()`, `strftime`, `reversed`, `**kwargs`:
 
     pip install RestrictedPython
     python3 -m unittest docs/transitional/capture_report/test_daily_capture_report.py
