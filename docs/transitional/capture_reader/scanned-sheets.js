@@ -12,9 +12,21 @@
   var EB_TAB = { eb_folding: 'folding', eb_inserts: 'inserts', eb_printing: 'printing', eb_transfers: 'transfers', eb_packing: 'packing' };
   // 08/12/2026 (Tanuj): stage tabs in flow order. Approving printing before folding, folding before inserts and inserts before packing
   // posts the stock each stage takes before the stage that uses it, so fewer lines need a flagged top-up.
-  var STAGES = [['', 'All stages'], ['printing', 'Printing'], ['folding', 'Folding'], ['inserts', 'Inserts'], ['packing', 'Packing'], ['other', 'Other']];
+  var STAGES = [['', 'All stages'], ['printing', 'Printing'], ['folding', 'Folding'], ['inserts', 'Inserts'], ['packing', 'Exercise book packing'], ['gs', 'GS packing'], ['other', 'Other']];
   var STAGE_OF = { eb_printing: 'printing', eb_transfers: 'printing', eb_folding: 'folding', eb_inserts: 'inserts', eb_packing: 'packing' };
-  function stageOf(r) { return STAGE_OF[r.target] || 'other'; }
+  // every line on a General Stationery sheet is GS packing (no ERPNext posting for GS yet: those lines are recorded as read)
+  function isGs(cap) { return !!cap && /^general stationery\b/i.test(String(cap.station || '')); }
+  function stageOf(r) { return isGs((S.capMap || {})[r.capture]) ? 'gs' : (STAGE_OF[r.target] || 'other'); }
+  // The areas of the VCL Capture app (/capture), for moving or retagging a sheet. Keep in step with that page.
+  var AREAS = {
+    'Carton': ['CORRUGATION', 'Printing', 'Slotting', 'Die Cutting', 'Creasing', 'Pasting', 'Gluing', 'Stitching', 'Bundling'],
+    'Computer Paper': ['M1', 'M2', 'M3', 'M4', 'Roland', 'Collator'],
+    'ETR': ['ETR'], 'Label': ['Propheteer'], 'Offset': ['Kord', 'Miller', 'Solna'],
+    'Mono Boxes': ['Board Prep & Printing', 'Coating', 'Die-cutting & Stripping', 'Window Patching', 'Folding & Gluing', 'Bundling & Packing'],
+    'Ruling': ['R-01', 'R-02', 'R-03', 'R-04'],
+    'Folding / Inserts / Packing': ['Folding', 'Inserts', 'Exercise Book Packing'],
+    'Stock for Covers': [], 'General Stationery': ['GS Packing'], 'Stores - Inks': [], 'Finished Goods': [], 'Purchase Trading Items': [], 'Other': []
+  };
   function stageRank(st) { for (var i = 1; i < STAGES.length; i++) if (STAGES[i][0] === st) return i; return STAGES.length; }
   function capRank(cap) { var m = STAGES.length; cap.readings.forEach(function (r) { m = Math.min(m, stageRank(stageOf(r))); }); return m; }
   // oldest production date first, then printing, folding, inserts, packing, other; then the shift and the order the sheets came in
@@ -417,12 +429,41 @@
   // 07/12/2026: one tap for the clean lines of a photo; anything with a doubt, a low read, a duplicate or a failed check stays for line review
   function isClean(r) { return r.confidence !== 'Low' && !String(r.doubts || '').trim() && !S.dup[r.name] && !/^(Changed since approval|Likely repeat)/.test(r.result || '') && !(S.msgs[r.name] || []).some(function (m) { return m[0] === 'e'; }); }
   function cleanN(rows) { return rows.filter(isClean).length; }
+  function splitStation(st) { var b = String(st || '').split(' · '); return [b[0] || '', b.slice(1).join(' · ')]; }
+  function areaFields(pfx, f) {
+    var subs = AREAS[f.area] || [], known = Object.keys(AREAS);
+    if (f.area && known.indexOf(f.area) < 0) known = [f.area].concat(known);
+    if (f.sub && subs.indexOf(f.sub) < 0) subs = [f.sub].concat(subs);
+    return '<div class="sf"><label for="' + pfx + 'area">Area</label><select id="' + pfx + 'area" data-f="area">' + known.map(function (a) { return '<option' + (a === f.area ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="sf"><label for="' + pfx + 'sub">Machine or step</label><select id="' + pfx + 'sub" data-f="sub"' + (subs.length ? '' : ' disabled') + '><option value="">Whole area</option>' + subs.map(function (a) { return '<option' + (a === f.sub ? ' selected' : '') + '>' + esc(a) + '</option>'; }).join('') + '</select></div>' +
+      '<div class="sf"><label for="' + pfx + 'date">Sheet date</label><input type="date" id="' + pfx + 'date" data-f="date" value="' + esc(f.date) + '" max="' + today() + '"></div>' +
+      '<div class="sf"><label for="' + pfx + 'shift">Shift</label><select id="' + pfx + 'shift" data-f="shift"><option' + (f.shift === 'Day Shift' ? ' selected' : '') + '>Day Shift</option><option' + (f.shift === 'Night Shift' ? ' selected' : '') + '>Night Shift</option></select></div>';
+  }
+  function formFor(cap) { var st = splitStation(cap.station); return { area: st[0], sub: st[1], date: String(cap.date || '').slice(0, 10), shift: cap.shift || 'Day Shift', to: '' }; }
+  function canReread(cap) { return cap.read_status !== 'Reading' && !cap.readings.some(function (r) { return r.status !== 'Pending' && r.status !== 'Duplicate'; }); }
+  function sheetPanel(cap) {
+    var f = S.form, dis = S.busy ? ' disabled' : '';
+    return '<div class="sheetbox" data-form="1"><div class="sbt">Sheet details: change the area, date or shift of the whole sheet. Lines to check that carry the old date and shift move with it.</div>' +
+      '<div class="sfs">' + areaFields('scn-e-', f) + '</div><div class="sacts"><button class="btn sm pri" data-a="retag-save"' + dis + '>Save sheet details</button>' +
+      (canReread(cap) && cap.photos.length ? '<button class="btn sm" data-a="reread"' + dis + ' title="Clears the lines still to check on this sheet and reads its photos again">Read again</button>' : '') +
+      '<button class="btn sm" data-a="form-cancel"' + dis + '>Cancel</button></div></div>';
+  }
+  function movePanel(cap, i) {
+    var f = S.form, dis = S.busy ? ' disabled' : '', n = cap.readings.filter(function (r) { var p = (parseInt(r.photo_no, 10) || 1) - 1; return p === i; }).length;
+    var others = S.caps.filter(function (c) { return c.name !== cap.name; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); });
+    return '<div class="sheetbox" data-form="1"><div class="sbt">Move photo ' + (i + 1) + (n ? ' and its ' + n + ' line' + (n === 1 ? '' : 's') : '') + ' to another sheet or a new one.' + (n ? '' : ' On a new sheet it is read again.') + '</div>' +
+      '<div class="sfs"><div class="sf wide"><label for="scn-m-to">Move to</label><select id="scn-m-to" data-f="to"><option value="">A new sheet</option>' +
+      others.map(function (c) { return '<option value="' + esc(c.name) + '"' + (f.to === c.name ? ' selected' : '') + '>' + esc(c.station + ' · ' + dmy(c.date) + ' · ' + c.shift + ' · ' + c.name) + '</option>'; }).join('') + '</select></div>' +
+      (f.to ? '' : areaFields('scn-m-', f)) + '</div><div class="sacts"><button class="btn sm pri" data-a="move-go" data-pi="' + i + '"' + dis + '>Move photo</button><button class="btn sm" data-a="form-cancel"' + dis + '>Cancel</button></div></div>';
+  }
+  function formStation() { return S.form.area + (S.form.sub ? ' · ' + S.form.sub : ''); }
   function capHtml(cap, only) {
     var onPhoto = function (r) { if (only == null) return true; var p = (parseInt(r.photo_no, 10) || 1) - 1; if (p < 0 || p >= Math.max(cap.photos.length, 1)) p = 0; return p === only; };
     var lines = cap.readings.filter(showLine), pend = cap.readings.filter(function (r) { return r.status === 'Pending' && !r.data._hold && onPhoto(r) && (!S.stage || stageOf(r) === S.stage); }), dups = pend.filter(function (r) { return S.dup[r.name]; });
     var h = '<div class="cap" data-c="' + esc(cap.name) + '"><div class="caphead"><span class="ttl">' + esc(cap.station) + '</span>' +
       '<span class="meta">' + esc(dmy(cap.date)) + ' · ' + esc(cap.shift) + ' · sent by ' + esc(cap.sent_by) + ' · <a class="mono" href="/app/daily-production-capture/' + esc(cap.name) + '" target="_blank" rel="noopener">' + esc(cap.name) + '</a></span>' +
-      readPill(cap) + '<span class="sp"></span>' + (dups.length ? '<button class="btn sm" data-a="clear-dups" data-names="' + esc(dups.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Set aside ' + dups.length + ' already posted</button>' : '') + (cleanN(pend) && cleanN(pend) < pend.length ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.filter(isClean).map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + ' title="Lines the reader is sure of, with no doubts, no duplicate and no failed check. The rest stay for line-by-line review.">Approve ' + cleanN(pend) + ' clean lines</button>' : '') + (pend.length > 1 ? '<button class="btn sm' + (cleanN(pend) < pend.length ? '' : ' pri') + '" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + '</div>';
+      readPill(cap) + '<span class="sp"></span>' + '<button class="btn sm" data-a="edit-sheet"' + (S.busy ? ' disabled' : '') + ' aria-expanded="' + (S.editCap === cap.name ? 'true' : 'false') + '">Sheet details</button>' + (dups.length ? '<button class="btn sm" data-a="clear-dups" data-names="' + esc(dups.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Set aside ' + dups.length + ' already posted</button>' : '') + (cleanN(pend) && cleanN(pend) < pend.length ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.filter(isClean).map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + ' title="Lines the reader is sure of, with no doubts, no duplicate and no failed check. The rest stay for line-by-line review.">Approve ' + cleanN(pend) + ' clean lines</button>' : '') + (pend.length > 1 ? '<button class="btn sm' + (cleanN(pend) < pend.length ? '' : ' pri') + '" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + '</div>';
+    if (S.editCap === cap.name) h += sheetPanel(cap);
     if (cap.read_note) h += '<div class="res" style="padding:8px 16px 0;margin:0">' + esc(cap.read_note) + '</div>';
     // one block per photo: the photo, then the lines read from it, so the right page is always above its lines
     var n = cap.photos.length, groups = [], gi;
@@ -438,8 +479,8 @@
       if (n) {
         h += '<div class="pbar"><span class="n">Photo ' + (i + 1) + ' of ' + n + (g.length ? ' · ' + g.length + ' line' + (g.length === 1 ? '' : 's') + ' below' : '') + '</span>' +
           (cut ? '<button class="btn sm" data-a="whole" title="Each line below shows its own piece of the photo">' + (S.whole ? 'Hide whole sheet' : 'Show whole sheet') + '</button>' : '') +
-          '<button class="btn sm" data-a="turn" data-pi="' + i + '" title="Turn the photo">&#8635; Turn</button><a class="btn sm" style="display:inline-flex;align-items:center;text-decoration:none" href="' + esc(cap.photos[i]) + '" target="_blank" rel="noopener">Open</a></div>' +
-          '<div class="pv" data-a="zoom"><img alt="Photo of the sheet" data-src="' + esc(cap.photos[i]) + '" src="' + esc(cap.photos[i]) + '"></div><div class="pgrip" title="Drag to make the photo bigger or smaller. Double-click to reset."></div>';
+          '<button class="btn sm" data-a="move-photo" data-pi="' + i + '"' + (S.busy ? ' disabled' : '') + ' title="Move this photo to another sheet or a new one">Move</button><button class="btn sm" data-a="turn" data-pi="' + i + '" title="Turn the photo">&#8635; Turn</button><a class="btn sm" style="display:inline-flex;align-items:center;text-decoration:none" href="' + esc(cap.photos[i]) + '" target="_blank" rel="noopener">Open</a></div>' +
+          (S.movePhoto === cap.name + '|' + i ? movePanel(cap, i) : '') + '<div class="pv" data-a="zoom"><img alt="Photo of the sheet" data-src="' + esc(cap.photos[i]) + '" src="' + esc(cap.photos[i]) + '"></div><div class="pgrip" title="Drag to make the photo bigger or smaller. Double-click to reset."></div>';
       } else h += '<div class="empty">No photo.</div>';
       h += '</div><div class="lines">' + (g.length ? g.map(lineHtml).join('') : lines.length ? '<div class="empty">No lines from this photo in this view.</div>' : '<div class="empty">' + (cap.readings.length ? 'No lines in this view.' : cap.read_status === 'Failed' ? 'The reader could not read this sheet. It will not retry by itself.' : cap.read_status ? 'The reader found no lines for these dates on this sheet.' : old(cap) ? 'This sheet was sent before the reader started (' + dmy(S.since) + ') and was entered by hand.' : 'Not read yet. The reader checks for new sheets every few minutes.') + '</div>') + '</div></div>';
     });
@@ -601,7 +642,7 @@
   function load(keepMsg) {
     if (!keepMsg) banner('');
     return api('capture_reader', 'list', { from: $('scn-from').value, to: $('scn-to').value }).then(function (m) {
-      S.caps = m.captures; S.since = m.reader_since || ''; S.machines = m.machines; S.departments = m.departments; S.uoms = m.uoms; S.jobCards = m.job_cards || []; S.leftovers = m.leftovers || []; S.waste = m.waste || null; S.canPost = m.can_post; jcLists();
+      S.caps = m.captures; S.capMap = {}; S.caps.forEach(function (c) { S.capMap[c.name] = c; }); S.since = m.reader_since || ''; S.machines = m.machines; S.departments = m.departments; S.uoms = m.uoms; S.jobCards = m.job_cards || []; S.leftovers = m.leftovers || []; S.waste = m.waste || null; S.canPost = m.can_post; jcLists();
       S.caps.forEach(function (c) { c.readings.forEach(function (r) { if (r.target !== 'ruling') return; if (r.run_match && !r.run_match.kept && r.status === 'Pending') S.dup[r.name] = r.run_match.run; else delete S.dup[r.name]; }); });
       $('scn-user').textContent = String(m.user || '').split('@')[0];
       var areas = {}, sel = $('scn-area'), cur = sel.value;
@@ -726,6 +767,28 @@
       else { var t2 = document.querySelector('.line[data-n="' + r.name + '"] [data-saved]'); if (t2) t2.textContent = 'saved'; }
     }).catch(function (err) { banner('Could not save ' + r.name + ': ' + err.message, 'e'); });
   }
+  function sheetAction(a, cap, i) {
+    if (S.busy) return;
+    var f = S.form, p;
+    if ((a === 'retag-save' || (a === 'move-go' && !f.to)) && (!f.area || !f.date)) { banner('Pick the area and the date.', 'e'); return; }
+    if (a === 'retag-save') p = api('capture_reader', 'retag', { capture: cap.name, station: formStation(), date: f.date, shift: f.shift }).then(function (x) {
+      return x.changed ? cap.name + ' saved as ' + formStation() + ', ' + dmy(f.date) + ', ' + f.shift + (x.lines ? '. ' + x.lines + ' line' + (x.lines === 1 ? '' : 's') + ' moved to the new date.' : '.') : 'Nothing changed.';
+    });
+    else if (a === 'reread') p = api('capture_reader', 'reread', { capture: cap.name }).then(function () { return cap.name + ' will be read again within about 5 minutes. Its new lines show here.'; });
+    else p = api('capture_reader', 'move_photo', f.to ? { capture: cap.name, photo_no: i + 1, to: f.to } : { capture: cap.name, photo_no: i + 1, station: formStation(), date: f.date, shift: f.shift }).then(function (x) {
+      return 'Photo moved to ' + x.to + (x.lines ? ' with ' + x.lines + ' line' + (x.lines === 1 ? '' : 's') : '') + '.' + (x.read ? ' It will be read there within about 5 minutes.' : '') + (x.deleted ? ' ' + cap.name + ' had nothing left and was removed.' : '');
+    });
+    setBusy(true);
+    p.then(function (msg) { S.editCap = ''; S.movePhoto = ''; S.busy = false; return load(true).then(function () { banner(msg, 'ok'); }); })
+      .catch(function (err) { S.busy = false; draw(); banner(err.message, 'e'); });
+  }
+  function onForm(e) {
+    var el = e.target, k = el && el.getAttribute && el.getAttribute('data-f');
+    if (!k || !el.closest('[data-form]') || !S.form) return;
+    S.form[k] = el.value;
+    if (k === 'area') S.form.sub = '';
+    if (k === 'area' || k === 'to') draw();
+  }
   function onClick(e) {
     var b = e.target.closest && e.target.closest('[data-a]');
     if (!b) return;
@@ -746,6 +809,10 @@
       return;
     }
     if (!cap) return;
+    if (a === 'edit-sheet') { S.movePhoto = ''; S.editCap = S.editCap === cap.name ? '' : cap.name; S.form = formFor(cap); draw(); return; }
+    if (a === 'move-photo') { var mk = cap.name + '|' + b.getAttribute('data-pi'); S.editCap = ''; S.movePhoto = S.movePhoto === mk ? '' : mk; S.form = formFor(cap); draw(); return; }
+    if (a === 'form-cancel') { S.editCap = ''; S.movePhoto = ''; draw(); return; }
+    if (a === 'retag-save' || a === 'reread' || a === 'move-go') { sheetAction(a, cap, parseInt(b.getAttribute('data-pi'), 10) || 0); return; }
         if (a === 'turn') { var src = cap.photos[parseInt(b.getAttribute('data-pi'), 10) || 0]; S.turn[src] = (turnOf(src) + 90) % 360; try { localStorage.setItem('scn-turn', JSON.stringify(S.turn)); } catch (x) {} draw(); return; }
     if (a === 'clear-dups') {
       var dn = (b.getAttribute('data-names') || '').split(','), dd = cap.readings.filter(function (x) { return x.status === 'Pending' && S.dup[x.name] && dn.indexOf(x.name) >= 0; });
@@ -852,6 +919,7 @@
     document.addEventListener('dblclick', function (e) { if (e.target.closest && e.target.closest('.pgrip')) setPv(0, true); });
     var list = $('scn-list');
     list.addEventListener('change', onChange);
+    list.addEventListener('change', onForm);
     list.addEventListener('click', function (e) { onFocus(e); onClick(e); });
     $('scn').addEventListener('keydown', onKey);
     list.addEventListener('focusin', onFocus);

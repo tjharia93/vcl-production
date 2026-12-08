@@ -1,7 +1,7 @@
 # Server Script "Capture Reader API" (type API, method capture_reader)  ->  /api/method/capture_reader
 # Scanned sheets: the photo reader (reader.py on vcl-intranet) files what it read from a Daily Production Capture
 # as VCL Capture Reading rows (status Pending). People check them on /production-v3/scanned and approve.
-# actions: queue | claim | submit | fail | list | save | reject | reopen | mark | approve | set_aside | recheck
+# actions: queue | claim | submit | fail | list | save | reject | reopen | mark | approve | set_aside | recheck | retag | move_photo | reread
 # Exercise-book rows (eb_*) are posted by the page through production_logs (action post), then recorded here with "mark".
 # Ruling, floor and other rows are written by "approve" here. test=1 writes, then throws so nothing is kept.
 # Sandbox rules (safe_exec): no imports, no names starting with "_", no "x[k] += 1", no tuple-unpacking assignment.
@@ -1453,6 +1453,127 @@ def do_approve():
     return {"approved": done}
 
 
+# ------------------------------------------------------------------ sheets: retag, move a photo, read again (08/12/2026, Tanuj)
+def cap_note(old, add):
+    return (str(old or "").strip() + "\n" + add).strip()
+
+
+def do_retag():
+    """Change a sheet's area, date or shift. Lines to check that carry the sheet's old date and shift follow it; lines read
+    with another date (notebook pages hold several days) and approved lines keep theirs."""
+    need_role()
+    c = capture_row(args.get("capture"))
+    station = txt(args.get("station")) or c.station
+    date = ymd(args.get("date")) or str(c.date)
+    shift = norm_shift(args.get("shift")) or c.shift
+    if date > frappe.utils.nowdate():
+        frappe.throw("The date is in the future.")
+    old_date = str(c.date)[:10]
+    said = []
+    if station != c.station:
+        said.append("area " + txt(c.station) + " -> " + station)
+    if date != old_date:
+        said.append("date " + old_date + " -> " + date)
+    if shift != c.shift:
+        said.append(str(c.shift) + " -> " + shift)
+    if not said:
+        return {"changed": 0, "lines": 0}
+    moved = 0
+    if date != old_date or shift != c.shift:
+        for r in frappe.get_all(READ, filters={"capture": c.name, "status": ["in", ["Pending", "Duplicate"]], "production_date": old_date, "shift": c.shift}, pluck="name", limit_page_length=0):
+            frappe.db.set_value(READ, r, {"production_date": date, "shift": shift})
+            moved = moved + 1
+    frappe.db.set_value(PCAP, c.name, {"station": station, "date": date, "shift": shift,
+                                       "notes": cap_note(c.notes, "Retagged by " + user + " on " + frappe.utils.now()[:16] + ": " + "; ".join(said) + ".")})
+    return {"changed": 1, "lines": moved}
+
+
+def lines_on(capture, no):
+    """Readings of one photo. A reading with no photo number belongs to photo 1 (as the page shows it)."""
+    out = []
+    for r in frappe.get_all(READ, filters={"capture": capture}, fields=["name", "photo_no", "status"], limit_page_length=0):
+        pn = frappe.utils.cint(r.photo_no) or 1
+        if pn == no:
+            out.append(r)
+    return out
+
+
+def do_move_photo():
+    """Move one photo, with the lines read from it, to another sheet or to a new sheet.
+    A photo with no lines that lands on a new sheet is read again there (with the new area); one with lines keeps them."""
+    need_role()
+    src = capture_row(args.get("capture"))
+    no = frappe.utils.cint(args.get("photo_no"))
+    sdoc = frappe.get_doc(PCAP, src.name)
+    rows = sorted(sdoc.photos, key=lambda x: x.idx)
+    if no < 1 or no > len(rows):
+        frappe.throw("No photo " + str(no) + " on " + src.name + ".")
+    if src.read_status == "Reading":
+        frappe.throw(src.name + " is being read right now. Try again in a few minutes.")
+    row = rows[no - 1]
+    mine = lines_on(src.name, no)
+    to = txt(args.get("to"))
+    if to and to == src.name:
+        frappe.throw("Pick another sheet.")
+    if to:
+        t = capture_row(to)
+        if t.read_status == "Reading":
+            frappe.throw(t.name + " is being read right now. Try again in a few minutes.")
+        if mine and not t.read_status:
+            frappe.throw(t.name + " has not been read yet, so its photos would be read again with these lines. Move this photo to a new sheet instead.")
+        tdoc = frappe.get_doc(PCAP, t.name)
+        tdoc.append("photos", {"photo": row.photo, "caption": row.caption})
+        tdoc.notes = cap_note(tdoc.notes, "Photo " + str(no) + " of " + src.name + " moved here by " + user + " on " + frappe.utils.now()[:16] + ".")
+        tdoc.save(ignore_permissions=True)
+    else:
+        station = txt(args.get("station")) or src.station
+        date = ymd(args.get("date")) or str(src.date)
+        if date > frappe.utils.nowdate():
+            frappe.throw("The date is in the future.")
+        shift = norm_shift(args.get("shift")) or src.shift
+        tdoc = frappe.get_doc({"doctype": PCAP, "date": date, "shift": shift, "station": station,
+                               "notes": "[Moved] Photo " + str(no) + " of " + src.name + ", moved by " + user + " on " + frappe.utils.now()[:16] + ".",
+                               "read_status": "Read" if mine else "", "read_note": (str(len(mine)) + " line(s) came with the photo from " + src.name + ".") if mine else "",
+                               "photos": [{"photo": row.photo, "caption": row.caption}]})
+        tdoc.insert(ignore_permissions=True)
+    new_no = len(frappe.get_all("Daily Production Capture Photo", filters={"parent": tdoc.name, "parenttype": PCAP}, limit_page_length=0))
+    for r in mine:
+        frappe.db.set_value(READ, r.name, {"capture": tdoc.name, "photo_no": new_no})
+    # the photos after it on the old sheet move up one place, and so do their lines
+    for r in frappe.get_all(READ, filters={"capture": src.name}, fields=["name", "photo_no"], limit_page_length=0):
+        pn = frappe.utils.cint(r.photo_no) or 1
+        if pn > no:
+            frappe.db.set_value(READ, r.name, "photo_no", pn - 1)
+    sdoc.remove(row)
+    left = len(sdoc.photos)
+    deleted = 0
+    if not left and not frappe.get_all(READ, filters={"capture": src.name}, limit_page_length=1):
+        frappe.delete_doc(PCAP, src.name, ignore_permissions=True)
+        deleted = 1
+    else:
+        sdoc.notes = cap_note(sdoc.notes, "Photo " + str(no) + " moved to " + tdoc.name + " by " + user + " on " + frappe.utils.now()[:16] + ".")
+        sdoc.save(ignore_permissions=True)
+    return {"to": tdoc.name, "lines": len(mine), "deleted": deleted, "read": 0 if mine else 1}
+
+
+def do_reread():
+    """Read a sheet again (after its area was corrected, say). Only when nothing on it has been approved or rejected."""
+    need_role()
+    c = capture_row(args.get("capture"))
+    if c.read_status == "Reading":
+        frappe.throw(c.name + " is being read right now.")
+    if str(c.creation)[:10] < READER_SINCE:
+        frappe.throw(c.name + " was sent before the reader started; it was entered by hand.")
+    rs = frappe.get_all(READ, filters={"capture": c.name}, fields=["name", "status"], limit_page_length=0)
+    kept = [r for r in rs if r.status not in ["Pending", "Duplicate"]]
+    if kept:
+        frappe.throw(str(len(kept)) + " line(s) on this sheet are already approved or rejected, so it can't be read again. Move the photo that needs reading to a new sheet instead.")
+    for r in rs:
+        frappe.delete_doc(READ, r.name, ignore_permissions=True, force=True)
+    frappe.db.set_value(PCAP, c.name, {"read_status": "", "read_note": "Read again: asked by " + user + " on " + frappe.utils.now()[:16] + "."})
+    return {"cleared": len(rs)}
+
+
 if action == "queue":
     frappe.response["message"] = do_queue()
 elif action == "claim":
@@ -1495,5 +1616,11 @@ elif action == "mark":
     frappe.response["message"] = do_mark()
 elif action == "approve":
     frappe.response["message"] = do_approve()
+elif action == "retag":
+    frappe.response["message"] = do_retag()
+elif action == "move_photo":
+    frappe.response["message"] = do_move_photo()
+elif action == "reread":
+    frappe.response["message"] = do_reread()
 else:
     frappe.throw("Unknown action.")
