@@ -137,6 +137,24 @@ def bin_qty(item, wh):
     return frappe.db.get_value("Bin", {"item_code": item, "warehouse": wh}, "actual_qty") or 0
 
 
+def qty_from(item, wh, at):
+    """Stock an entry posted at `at` can take without ERPNext refusing it: the balance at that moment, or the lowest balance
+    any later entry leaves, whichever is less (ERPNext checks both). 08/12/2026: the plan used the Bin (today's balance), so a
+    back-dated packing line passed Check, skipped the INSERTS TOP-UP and was then stopped on Approve."""
+    if not at:
+        return bin_qty(item, wh)
+    before = frappe.db.sql("""select qty_after_transaction from `tabStock Ledger Entry`
+        where item_code=%s and warehouse=%s and is_cancelled=0 and posting_datetime<=%s
+        order by posting_datetime desc, creation desc limit 1""", (item, wh, at))
+    base = frappe.utils.flt(before[0][0]) if before else 0
+    later = frappe.db.sql("""select min(qty_after_transaction) from `tabStock Ledger Entry`
+        where item_code=%s and warehouse=%s and is_cancelled=0 and posting_datetime>%s""", (item, wh, at))
+    low = later[0][0] if later else None
+    if low is not None and frappe.utils.flt(low) < base:
+        return frappe.utils.flt(low)
+    return base
+
+
 def item_ok(code):
     return bool(frappe.db.get_value("Item", {"name": code, "disabled": 0}, "name"))
 
@@ -293,9 +311,11 @@ def plan_rows(rows):
     make = {}  # school items to create on post: new code -> [item to copy, name]
     now_t = str(frappe.utils.nowtime())[:8]
 
+    AT = {"t": None}  # posting date-time of the row being planned; the first row to touch an item sets its starting stock
+
     def stock(store, item, wh):
         if item not in store:
-            store[item] = bin_qty(item, wh)
+            store[item] = qty_from(item, wh, AT["t"])
         return store[item]
 
     def ptime(date, shift, slot):
@@ -368,6 +388,9 @@ def plan_rows(rows):
             continue
         r["date"] = date
         r["shift"] = shift
+        AT["t"] = date + " " + ("17" if shift == "Day Shift" else "23") + ":" + SLOT.get(tab, "00") + ":00"
+        if date == str(today) and AT["t"][11:] > now_t:
+            AT["t"] = date + " " + now_t
         brand = BRANDS[bc]
         tail = item_tail(bc, size, pages, ruling)
         group = brand + "|" + size + "|" + str(pages) + "|" + ruling
