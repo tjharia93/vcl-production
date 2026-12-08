@@ -1,7 +1,7 @@
 @page { size: A4 landscape; margin: 0; }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "DejaVu Sans", Arial, sans-serif; color: #000; }
-.page { width: 297mm; height: 210mm; padding: 10mm 11mm 9mm; position: relative; page-break-after: always; overflow: hidden; }
+.page { width: 297mm; height: 210mm; padding: 10mm 9mm 9mm; position: relative; page-break-after: always; overflow: hidden; }
 .fid { position: absolute; width: 5mm; height: 5mm; background: #000; }
 .fid.tl { top: 3.5mm; left: 3.5mm; } .fid.tr { top: 3.5mm; right: 3.5mm; } .fid.bl { bottom: 3.5mm; left: 3.5mm; } .fid.br { bottom: 3.5mm; right: 3.5mm; }
 
@@ -16,7 +16,7 @@ header .sub { font-size: 9pt; color: #333; }
 .unit { font-size: 9pt; color: #333; }
 
 .digits { display: inline-flex; align-items: center; }
-i.b { display: inline-block; width: 6mm; height: 8mm; border: 0.3mm solid #000; margin-left: -0.3mm; background: #fff; position: relative; font-style: normal; }
+i.b { display: inline-block; width: 5.6mm; height: 8mm; border: 0.3mm solid #000; margin-left: -0.3mm; background: #fff; position: relative; font-style: normal; }
 .colon { font-size: 12pt; padding: 0 0.8mm; }
 .tk { display: inline-flex; align-items: center; gap: 1.2mm; margin-right: 4.5mm; white-space: nowrap; }
 .tk i { display: inline-block; width: 4.5mm; height: 4.5mm; border: 0.3mm solid #000; background: #fff; position: relative; font-style: normal; }
@@ -26,15 +26,16 @@ td .tk i { width: 6mm; height: 6mm; }
 .line.short { width: 10mm; margin-right: 1mm; }
 
 table { width: 100%; border-collapse: collapse; margin-top: 4mm; table-layout: fixed; }
-col.c-no { width: 8mm; } col.c-reel { width: 27mm; } col.c-tick { width: 16mm; } col.c-time { width: 27mm; }
-col.c-paper { width: 16mm; } col.c-gsm { width: 22mm; } col.c-cm { width: 16mm; }
-col.c-kg { width: 21mm; } col.c-reams { width: 16mm; } col.c-bal { width: 22mm; }
+col.c-no { width: 7mm; } col.c-reel { width: 25mm; } col.c-tick { width: 13mm; } col.c-time { width: 26mm; }
+col.c-paper { width: 14mm; } col.c-gsm { width: 22mm; } col.c-cm { width: 14mm; } col.c-out { width: 27mm; }
+col.c-kg { width: 20mm; } col.c-reams { width: 14mm; } col.c-bal { width: 20mm; }
+.gap { width: 1.8mm; }
 td.time-c i.b { width: 5.2mm; }
 .dot { font-size: 14pt; padding: 0 0.4mm; align-self: flex-end; line-height: 1; }
 th { font-size: 7pt; font-weight: bold; line-height: 1.15; padding: 1.5mm 0.5mm; border-bottom: 0.5mm solid #000; text-align: center; vertical-align: bottom; }
 th small { font-weight: normal; font-size: 7pt; }
 td { text-align: center; vertical-align: middle; border-bottom: 0.3mm solid #000; padding: 0; }
-tbody tr { height: 14.5mm; }
+tbody tr { height: 15.5mm; }
 tbody tr.shade td { background: #eeeeee; }
 td.no { font-weight: bold; font-size: 13pt; }
 td.notes { border-left: 0.3mm solid #999; }

@@ -26,6 +26,11 @@ def gsm_boxes(val=""):
     return '<span class="digits">%s<b class="dot">.</b>%s</span>' % (boxes(2, a), boxes(1, b))
 
 
+def out_boxes(val=""):
+    size, _, rul = val.partition(" ")
+    return '<span class="digits">%s<b class="gap"></b>%s</span>' % (boxes(2, size), boxes(2, rul))
+
+
 def tick(label, on=False):
     return '<span class="tk"><i>%s</i>%s</span>' % ("<em>&#10003;</em>" if on else "", label)
 
@@ -42,6 +47,7 @@ def row(n, ex):
 <td>{gsm_boxes(g('gsm', ''))}</td>
 <td>{boxes(2, g('cut', ''))}</td>
 <td>{boxes(2, g('width', ''))}</td>
+<td>{out_boxes(g('out', ''))}</td>
 <td>{boxes(3, g('sw', ''))}</td>
 <td>{boxes(3, g('ew', ''))}</td>
 <td class="tickcell">{tick('', g('fin'))}</td>
@@ -54,10 +60,10 @@ def page(example=False):
     ex = {}
     if example:
         ex = {
-            1: dict(reel="1035", paper="NP", gsm="45.0", cut="86", width="61", carried=1, start="7:30", end="9:10", fin=1, reams="16", bal="339"),
-            2: dict(reel="1107", paper="NP", gsm="45.0", cut="86", width="61", start="9:25", end="11:50", sw="370", fin=1, reams="28", bal="288"),
-            3: dict(reel="831", paper="NP", gsm="42.5", cut="86", width="61", start="12:05", end="14:20", sw="354", fin=1, reams="28", bal="40"),
-            4: dict(reel="853", paper="BP", gsm="50.0", cut="67", width="61", start="14:35", end="17:00", sw="366", ew="148", reams="17", bal="5"),
+            1: dict(reel="1035", out="A4 SL", paper="NP", gsm="45.0", cut="86", width="61", carried=1, start="7:30", end="9:10", fin=1, reams="16", bal="339"),
+            2: dict(reel="1107", out="A4 SL", paper="NP", gsm="45.0", cut="86", width="61", start="9:25", end="11:50", sw="370", fin=1, reams="28", bal="288"),
+            3: dict(reel="831", out="A4 SL", paper="NP", gsm="42.5", cut="86", width="61", start="12:05", end="14:20", sw="354", fin=1, reams="28", bal="40"),
+            4: dict(reel="853", out="A5 SQ", paper="BP", gsm="50.0", cut="67", width="61", start="14:35", end="17:00", sw="366", ew="148", reams="17", bal="5"),
         }
     E = example
     rows = "".join(row(i, ex.get(i, {})) for i in range(1, ROWS + 1))
@@ -74,11 +80,10 @@ def page(example=False):
  <div class="f"><label>Shift</label>{tick('Day', E)}{tick('Night')}</div>
  <div class="f"><label>Machine</label>{''.join(tick(m, E and m == 'R-01') for m in ['R-01', 'R-02', 'R-03', 'R-04'])}</div>
  <div class="f s4"><label>Operator</label>{''.join(tick(o, E and o == 'Mwololo') for o in OPS)}{tick('Other')}<span class="line"></span></div>
- <div class="f"><label>Output</label>{tick('A4 SL', E)}{tick('A4 SQ')}{tick('A5')}</div>
 </div>
 
 <table>
-<colgroup><col class="c-no"><col class="c-reel"><col class="c-tick"><col class="c-time"><col class="c-time"><col class="c-paper"><col class="c-gsm"><col class="c-cm"><col class="c-cm"><col class="c-kg"><col class="c-kg"><col class="c-tick"><col class="c-reams"><col class="c-bal"></colgroup>
+<colgroup><col class="c-no"><col class="c-reel"><col class="c-tick"><col class="c-time"><col class="c-time"><col class="c-paper"><col class="c-gsm"><col class="c-cm"><col class="c-cm"><col class="c-out"><col class="c-kg"><col class="c-kg"><col class="c-tick"><col class="c-reams"><col class="c-bal"></colgroup>
 <thead><tr>
 <th class="no"></th>
 <th>REEL No.</th>
@@ -89,6 +94,7 @@ def page(example=False):
 <th>GSM</th>
 <th>CUT<br>SIZE <small>cm</small></th>
 <th>REEL<br>WIDTH <small>cm</small></th>
+<th>OUTPUT<br><small>A4 SL</small></th>
 <th>START<br>WEIGHT <small>kg</small></th>
 <th>END<br>WEIGHT <small>kg</small></th>
 <th>REEL<br>FINISHED</th>
