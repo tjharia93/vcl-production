@@ -15,7 +15,7 @@
  "name": "Production Dashboard",
  "owner": "Administrator",
  "prepared_report": 0,
- "ref_doctype": "VCL Capture Reading",
+ "ref_doctype": "VCL Daily Production",
  "report_name": "Production Dashboard",
  "report_type": "Script Report",
  "roles": [
