@@ -21,7 +21,7 @@
   var AREAS = {
     'Carton': ['CORRUGATION', 'Printing', 'Slotting', 'Die Cutting', 'Creasing', 'Pasting', 'Gluing', 'Stitching', 'Bundling'],
     'Computer Paper': ['M1', 'M2', 'M3', 'M4', 'Roland', 'Collator'],
-    'ETR': ['ETR'], 'Label': ['Propheteer'], 'Offset': ['Kord', 'Miller', 'Solna'],
+    'ETR': ['Slitter'], 'Label': ['Propheteer'], 'Offset': ['Kord', 'Miller', 'Solna'],
     'Mono Boxes': ['Board Prep & Printing', 'Coating', 'Die-cutting & Stripping', 'Window Patching', 'Folding & Gluing', 'Bundling & Packing'],
     'Ruling': ['R-01', 'R-02', 'R-03', 'R-04'],
     'Folding / Inserts / Packing': ['Folding', 'Inserts', 'Exercise Book Packing'],
