@@ -1,0 +1,105 @@
+# Builds ruling_sheet.html (page 1 blank form, page 2 filled-in example). Then: node render.js
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+OPS = ["Daniel", "Boniface", "Lamisi", "Mwololo", "Samuel", "Dennis", "Musau"]
+ROWS = 7
+
+
+def boxes(n, val=""):
+    """n digit boxes, the value (if any) filled from the right."""
+    cells = list(str(val).rjust(n)) if val else [""] * n
+    return '<span class="digits">' + "".join('<i class="b">%s</i>' % ('<em>%s</em>' % c if c.strip() else "") for c in cells) + "</span>"
+
+
+def time_boxes(val=""):
+    h, m = val.split(":") if val else ("", "")
+    return '<span class="digits">%s<b class="colon">:</b>%s</span>' % (boxes(2, h), boxes(2, m))
+
+
+def tick(label, on=False):
+    return '<span class="tk"><i>%s</i>%s</span>' % ("<em>&#10003;</em>" if on else "", label)
+
+
+def row(n, ex):
+    g = ex.get
+    return f'''<tr class="{'shade' if n % 2 == 0 else ''}">
+<td class="no">{n}</td>
+<td>{boxes(4, g('reel', ''))}</td>
+<td class="tickcell">{tick('', g('carried'))}</td>
+<td>{time_boxes(g('start', ''))}</td>
+<td>{time_boxes(g('end', ''))}</td>
+<td>{boxes(3, g('sw', ''))}</td>
+<td>{boxes(3, g('ew', ''))}</td>
+<td class="tickcell">{tick('', g('fin'))}</td>
+<td>{boxes(2, g('reams', ''))}</td>
+<td>{boxes(3, g('bal', ''))}</td>
+<td class="notes"><em class="hand">{g('note', '')}</em></td>
+</tr>'''
+
+
+def page(example=False):
+    ex = {}
+    if example:
+        ex = {
+            1: dict(reel="1035", carried=1, start="7:30", end="9:10", fin=1, reams="16", bal="339"),
+            2: dict(reel="1107", start="9:25", end="11:50", sw="370", fin=1, reams="28", bal="288"),
+            3: dict(reel="831", start="12:05", end="14:20", sw="354", fin=1, reams="28", bal="40"),
+            4: dict(reel="853", start="14:35", end="17:00", sw="366", ew="148", reams="17", bal="5"),
+        }
+    E = example
+    rows = "".join(row(i, ex.get(i, {})) for i in range(1, ROWS + 1))
+    date = '<span class="digits">%s<b class="colon">/</b>%s<b class="colon">/</b>%s</span>' % (
+        boxes(2, "07" if E else ""), boxes(2, "12" if E else ""), boxes(2, "26" if E else ""))
+    stamp = '<div class="example">EXAMPLE</div>' if E else ""
+    return f'''<section class="page">
+<i class="fid tl"></i><i class="fid tr"></i><i class="fid bl"></i><i class="fid br"></i>
+{stamp}
+<header><h1>RULING REEL LOG</h1><span class="sub">Vimit Converters Ltd &nbsp;·&nbsp; one sheet per machine per shift &nbsp;·&nbsp; form RUL-2</span></header>
+
+<div class="grid">
+ <div class="f"><label>Date</label>{date}</div>
+ <div class="f"><label>Shift</label>{tick('Day', E)}{tick('Night')}</div>
+ <div class="f s2"><label>Machine</label>{''.join(tick(m, E and m == 'R-01') for m in ['R-01', 'R-02', 'R-03', 'R-04'])}</div>
+ <div class="f s4"><label>Operator</label>{''.join(tick(o, E and o == 'Mwololo') for o in OPS)}{tick('Other')}<span class="line"></span></div>
+ <div class="f"><label>Paper</label>{tick('NP', E)}{tick('BP')}</div>
+ <div class="f"><label>Output</label>{tick('A4 SL', E)}{tick('A4 SQ')}{tick('A5')}</div>
+ <div class="f"><label>Cut size</label>{tick('86', E)}{tick('67')}<span class="unit">cm</span></div>
+ <div class="f"><label>Reel width</label>{tick('61', E)}<span class="line short"></span><span class="unit">cm</span></div>
+</div>
+
+<table>
+<colgroup><col class="c-no"><col class="c-reel"><col class="c-tick"><col class="c-time"><col class="c-time"><col class="c-kg"><col class="c-kg"><col class="c-tick"><col class="c-reams"><col class="c-bal"><col></colgroup>
+<thead><tr>
+<th class="no"></th>
+<th>REEL No.</th>
+<th>CARRIED<br>OVER</th>
+<th>START<br><small>time</small></th>
+<th>END<br><small>time</small></th>
+<th>START<br>WEIGHT <small>kg</small></th>
+<th>END<br>WEIGHT <small>kg</small></th>
+<th>REEL<br>FINISHED</th>
+<th>FULL<br>REAMS</th>
+<th>LOOSE<br>SHEETS</th>
+<th>NOTES</th>
+</tr></thead>
+<tbody>{rows}</tbody>
+</table>
+
+<div class="rules">
+ <div><b>Carried over</b> &rarr; still write the reel number. Leave start weight empty.</div>
+ <div><b>Reel finished</b> &rarr; tick it. Leave end weight empty. &nbsp; Not finished &rarr; weigh it, write end weight.</div>
+ <div><b>Loose sheets</b> are under 500. &nbsp; One digit per box. &nbsp; No ditto marks.</div>
+</div>
+
+<div class="foot">
+ <div class="box big"><label>Breakdowns / changes</label></div>
+ <div class="box"><label>Operator sign</label></div>
+ <div class="box"><label>Supervisor sign</label></div>
+</div>
+</section>'''
+
+
+css = open(os.path.join(HERE, "style.css")).read()
+html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>%s</style></head><body>%s%s</body></html>' % (css, page(), page(True))
+open(os.path.join(HERE, "ruling_sheet.html"), "w").write(html)
