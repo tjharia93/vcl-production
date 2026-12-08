@@ -15,6 +15,7 @@ but the site, and rebuilding from this app would not have reproduced them.
 | File | Live record | Superseded by | Retired by |
 |---|---|---|---|
 | `cps_revise.server_script.py` | Server Script `CPS Revise (in-place, versioned)` | `production_log.job_card_tracking.cps_revise.revise` | patch `v9_7` |
+| `capture_report/daily_capture_report.server_script.py` | Server Scripts `Capture Daily Report` (10:00 EAT email) and `Capture Daily Report Preview` | the capture flow moving into the app | not yet |
 
 ## cps_revise.server_script.py
 
