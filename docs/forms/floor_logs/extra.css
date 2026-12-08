@@ -1,0 +1,10 @@
+
+.grid { grid-template-columns: 74mm 60mm 1fr; }
+.f.s3 { grid-column: 1 / -1; }
+.wline { display: inline-block; border-bottom: 0.3mm solid #000; width: 90%; height: 8mm; text-align: left; position: relative; }
+.wline.op { width: 95mm; height: 6mm; }
+.wline.short { width: 30mm; height: 5mm; }
+.wline em.hand { position: absolute; left: 1mm; bottom: 0.5mm; font-size: 13pt; }
+.pre { font-size: 7.5pt; color: #333; margin-right: 0.8mm; vertical-align: middle; }
+td.status { text-align: left; }
+.dot { font-size: 14pt; padding: 0 0.4mm; align-self: flex-end; line-height: 1; }
