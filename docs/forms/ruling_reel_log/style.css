@@ -1,55 +1,49 @@
 @page { size: A4 landscape; margin: 0; }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: "DejaVu Sans", Arial, sans-serif; color: #000; }
-.page { width: 297mm; height: 210mm; padding: 8mm 10mm 6mm; position: relative; page-break-after: always; overflow: hidden; }
-.fid { position: absolute; width: 6mm; height: 6mm; background: #000; }
-.fid.tl { top: 3mm; left: 3mm; } .fid.tr { top: 3mm; right: 3mm; } .fid.bl { bottom: 3mm; left: 3mm; } .fid.br { bottom: 3mm; right: 3mm; }
-header { display: flex; flex-direction: column; gap: 0.8mm; border-bottom: 0.6mm solid #000; padding-bottom: 1mm; }
-.title { font-size: 15pt; }
-.code { border: 0.4mm solid #000; padding: 0 1.5mm; font-weight: bold; font-size: 12pt; margin-left: 2mm; }
-.rule { font-size: 7.5pt; font-weight: bold; letter-spacing: 0.2pt; }
-.head { display: flex; gap: 3mm; margin-top: 1.8mm; }
-.head .cell { border: 0.3mm solid #000; padding: 1.2mm 2mm; display: flex; align-items: center; gap: 1.6mm; font-size: 10pt; }
-.head .cell.wide { flex: 1; }
-.hl { font-weight: bold; font-size: 8pt; text-transform: uppercase; margin-right: 1.5mm; }
-.digits { display: inline-flex; vertical-align: middle; }
-i.b { display: inline-block; width: 6mm; height: 7.5mm; border: 0.35mm solid #000; margin-right: -0.35mm; background: #fff; position: relative; font-style: normal; }
-.colon { font-size: 12pt; margin: 0 0.6mm; align-self: center; }
-.tk { display: inline-flex; align-items: center; gap: 0.8mm; font-size: 8pt; margin-right: 1.2mm; white-space: nowrap; }
-.tk i { display: inline-block; width: 3.6mm; height: 3.6mm; border: 0.35mm solid #000; background: #fff; position: relative; font-style: normal; }
-.tk.big { font-size: 10pt; margin-right: 2.4mm; }
-.tk.big i { width: 4.6mm; height: 4.6mm; }
-.line { display: inline-block; border-bottom: 0.25mm solid #000; width: 7mm; height: 3.6mm; vertical-align: bottom; color: #1a3aa8; font-size: 9pt; }
-.line.long { width: 30mm; }
-table { width: 100%; border-collapse: collapse; margin-top: 2mm; table-layout: fixed; }
-th, td { border: 0.3mm solid #000; text-align: center; vertical-align: middle; padding: 0.6mm 0.5mm; }
-tbody td { border-bottom: 0.6mm solid #000; }
-th { font-size: 7.5pt; line-height: 1.1; background: #000; color: #fff; padding: 1mm 0.5mm; }
-th small { display: block; font-weight: normal; font-size: 6.2pt; color: #fff; margin-top: 0.4mm; }
-td.no { font-weight: bold; font-size: 12pt; }
-th.no { font-size: 7pt; }
-tbody tr { height: 14mm; }
-tbody tr.even td { background: #e6e6e6; }
-tbody tr.even td.no { background: #bdbdbd; }
-.sub { margin-top: 0.8mm; font-size: 7pt; display: flex; justify-content: center; align-items: center; gap: 0.6mm; }
-.sub.lbl { color: #444; font-size: 6.5pt; }
-.half .tk { margin: 0 0 0 0.6mm; }
-col.c-no { width: 8mm; } col.c-reel { width: 27mm; } col.c-time { width: 23mm; } col.c-paper { width: 24mm; } col.c-opt { width: 18mm; } col.c-cut { width: 21mm; }
-col.c-out { width: 25mm; } col.c-w3 { width: 19mm; } col.c-ew { width: 24mm; } col.c-w2 { width: 13mm; }
-td.time i.b { width: 4.8mm; height: 7mm; }
-td.paper i.b { width: 5mm; height: 6mm; }
-td.w i.b { width: 5.6mm; }
-.sub .line { width: 11mm; }
-td.out .sub .line { width: 7mm; }
-.foot { display: flex; gap: 2mm; margin-top: 2mm; height: 15mm; }
-.foot .box { border: 0.3mm solid #000; padding: 1mm 2mm; font-size: 7.5pt; }
-.foot .box:first-child { flex: 2.2; }
-.foot .qc { flex: 1.4; } .foot .qc div { margin-top: 1mm; display: flex; align-items: center; gap: 1mm; }
-.foot .qc i.b { width: 4.5mm; height: 5.5mm; }
-.foot .sig { flex: 1; }
-.lines span { display: block; border-bottom: 0.2mm solid #888; height: 4.5mm; }
-.fine { font-size: 6.6pt; margin-top: 1.2mm; line-height: 1.25; }
-em { font-style: italic; color: #1a3aa8; font-size: 12pt; position: absolute; left: 0; right: 0; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
-.tk i em { font-size: 9pt; }
-.hand { font-style: italic; color: #1a3aa8; font-size: 8pt; }
-.example { position: absolute; top: 3mm; left: 50%; transform: translateX(-50%); background: #1a3aa8; color: #fff; font-weight: bold; font-size: 8pt; padding: 0.5mm 4mm; letter-spacing: 1pt; }
+.page { width: 297mm; height: 210mm; padding: 10mm 13mm 9mm; position: relative; page-break-after: always; overflow: hidden; }
+.fid { position: absolute; width: 5mm; height: 5mm; background: #000; }
+.fid.tl { top: 3.5mm; left: 3.5mm; } .fid.tr { top: 3.5mm; right: 3.5mm; } .fid.bl { bottom: 3.5mm; left: 3.5mm; } .fid.br { bottom: 3.5mm; right: 3.5mm; }
+
+header { display: flex; align-items: baseline; gap: 5mm; }
+h1 { font-size: 18pt; margin: 0; letter-spacing: 0.5pt; }
+header .sub { font-size: 9pt; color: #333; }
+
+.grid { display: grid; grid-template-columns: 74mm 82mm 60mm 1fr; gap: 2.6mm 0; margin-top: 3.5mm; padding: 3mm 0; border-top: 0.5mm solid #000; border-bottom: 0.5mm solid #000; }
+.f { display: flex; align-items: center; font-size: 10pt; }
+.f.s2 { grid-column: span 2; } .f.s4 { grid-column: 1 / -1; }
+.f label { font-size: 7.5pt; font-weight: bold; text-transform: uppercase; width: 19mm; color: #333; flex: none; }
+.unit { font-size: 9pt; color: #333; }
+
+.digits { display: inline-flex; align-items: center; }
+i.b { display: inline-block; width: 6.5mm; height: 8mm; border: 0.3mm solid #000; margin-left: -0.3mm; background: #fff; position: relative; font-style: normal; }
+.colon { font-size: 12pt; padding: 0 0.8mm; }
+.tk { display: inline-flex; align-items: center; gap: 1.2mm; margin-right: 4.5mm; white-space: nowrap; }
+.tk i { display: inline-block; width: 4.5mm; height: 4.5mm; border: 0.3mm solid #000; background: #fff; position: relative; font-style: normal; }
+td .tk { margin: 0; }
+td .tk i { width: 6mm; height: 6mm; }
+.line { display: inline-block; border-bottom: 0.25mm solid #000; width: 30mm; height: 4mm; }
+.line.short { width: 10mm; margin-right: 1mm; }
+
+table { width: 100%; border-collapse: collapse; margin-top: 4mm; table-layout: fixed; }
+col.c-no { width: 9mm; } col.c-reel { width: 31mm; } col.c-tick { width: 18mm; } col.c-time { width: 33mm; }
+col.c-kg { width: 26mm; } col.c-reams { width: 20mm; } col.c-bal { width: 26mm; }
+th { font-size: 7.5pt; font-weight: bold; line-height: 1.15; padding: 1.5mm 0.5mm; border-bottom: 0.5mm solid #000; text-align: center; vertical-align: bottom; }
+th small { font-weight: normal; font-size: 7pt; }
+td { text-align: center; vertical-align: middle; border-bottom: 0.3mm solid #000; padding: 0; }
+tbody tr { height: 14.5mm; }
+tbody tr.shade td { background: #eeeeee; }
+td.no { font-weight: bold; font-size: 13pt; }
+td.notes { border-left: 0.3mm solid #999; }
+
+.rules { margin-top: 3mm; font-size: 8pt; line-height: 1.55; color: #222; }
+.foot { display: flex; gap: 4mm; margin-top: 2.5mm; height: 13mm; }
+.foot .box { flex: 1; border: 0.3mm solid #000; padding: 1mm 2mm; }
+.foot .box.big { flex: 2; }
+.foot label { font-size: 7pt; font-weight: bold; text-transform: uppercase; color: #333; }
+
+em { font-style: italic; color: #1a3aa8; font-size: 13pt; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.tk i em { font-size: 10pt; }
+em.hand { position: static; font-size: 9pt; }
+.example { position: absolute; top: 9mm; right: 13mm; border: 0.4mm solid #1a3aa8; color: #1a3aa8; font-weight: bold; font-size: 11pt; padding: 0.5mm 4mm; letter-spacing: 2pt; }
+.grid .f:last-child label { width: auto; margin-right: 2.5mm; }
