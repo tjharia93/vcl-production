@@ -1553,7 +1553,7 @@ def do_move_photo():
     else:
         sdoc.notes = cap_note(sdoc.notes, "Photo " + str(no) + " moved to " + tdoc.name + " by " + user + " on " + frappe.utils.now()[:16] + ".")
         sdoc.save(ignore_permissions=True)
-    return {"to": tdoc.name, "lines": len(mine), "deleted": deleted, "read": 0 if mine else 1}
+    return {"to": tdoc.name, "lines": len(mine), "deleted": deleted, "read": 0 if (mine or to) else 1}
 
 
 def do_reread():
