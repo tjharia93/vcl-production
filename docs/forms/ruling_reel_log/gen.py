@@ -3,7 +3,7 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OPS = ["Daniel", "Boniface", "Lamisi", "Mwololo", "Samuel", "Dennis", "Musau"]
-ROWS = 7
+ROWS = 6
 
 
 def boxes(n, val=""):

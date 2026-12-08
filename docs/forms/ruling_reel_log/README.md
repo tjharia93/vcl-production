@@ -8,7 +8,7 @@ Why each part is there (review of 89 held ruling lines, 08/12/2026):
 - Carried over tick: carried-over reels were written BL/BAL with no number, so no paper could be issued.
 - Digit boxes for weights, reams and loose sheets (under 500): "54 or 534", balances over 500.
 - Machine and operator ticked once in the header (one sheet per machine per shift): operator spellings and ditto marks. Paper, GSM, cut size, reel width and output stay per row (they change reel to reel), in boxes; sizes labelled cm: 86 cm filed as 860 mm.
-- Seven numbered rows, every other row shaded, no notes column (notes go in the box below with the row number): right-hand columns were read a row off.
+- Six numbered rows, every other row shaded, no notes column (notes go in the box below with the row number): right-hand columns were read a row off.
 - Reel finished tick and END WEIGHT = kg left on reel: end weight was never filled in.
 - Start/end diameter dropped (they were written as 1000 or 1249 on every reel).
 - Corner squares help straighten the photo. QC/ink boxes and start/end diameter dropped.
