@@ -49,6 +49,12 @@
   #scn .tab { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px;
               cursor: pointer; text-align: left; font: inherit; color: var(--ink); min-width: 0; }
   #scn .tab:hover { border-color: var(--ink3); }
+  #scn .stages { display: flex; flex-wrap: wrap; gap: 8px; margin: -6px 0 18px; }
+  #scn .stg { min-height: 40px; padding: 0 14px; border-radius: 20px; border: 1px solid var(--border); background: var(--surface); color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  #scn .stg:hover { border-color: var(--ink3); }
+  #scn .stg .n { color: var(--ink2); font-variant-numeric: tabular-nums; }
+  #scn .stg.on { border-color: var(--blue); background: var(--wash); color: var(--blue); font-weight: 700; box-shadow: inset 0 0 0 1px var(--blue); }
+  #scn .stg.on .n { color: var(--blue); }
   #scn .tab.a { border-left-color: var(--amber); }
   #scn .tab.on { border-color: var(--blue); border-left-color: var(--blue); background: var(--wash); box-shadow: inset 0 0 0 1px var(--blue); }
   #scn .tab .l { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink3); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -316,6 +322,7 @@
       <div class="ctl"><label>&nbsp;</label><button class="btn" id="scn-refresh" type="button">&#8635; Refresh</button></div>
     </div>
     <div class="tabs" id="scn-tabs" aria-label="Review filters"></div>
+    <div class="stages" id="scn-stages" role="group" aria-label="Stage, in production order"></div>
     <details class="shortcuts"><summary>Keyboard shortcuts</summary><p>Outside fields: <kbd>Alt + J</kbd> next line · <kbd>Alt + K</kbd> previous line · <kbd>Alt + ← / →</kbd> previous / next photo. Select a line first, then <kbd>Alt + Shift + A</kbd> approve or <kbd>Alt + Shift + R</kbd> reject. Field edits save automatically.</p></details>
     <div id="scn-list"><div class="empty">Loading…</div></div>
   </div>

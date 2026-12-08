@@ -6,10 +6,29 @@
 (function () {
   var BUILD = '1796371440868';
   var TEST = /[?&]test=1/.test(location.search);
-  var S = { zoom: {}, jobCards: [], caps: [], machines: [], departments: [], uoms: [], view: 'pending', busy: false, photoIdx: {}, turn: {}, msgs: {}, saving: {}, dup: {}, since: '', auto: {} };
+  var S = { zoom: {}, jobCards: [], caps: [], machines: [], departments: [], uoms: [], view: 'pending', stage: '', busy: false, photoIdx: {}, turn: {}, msgs: {}, saving: {}, dup: {}, since: '', auto: {} };
   var $ = function (id) { return document.getElementById(id); };
   var KIND = { eb_folding: 'Folding', eb_inserts: 'Inserts', eb_printing: 'Cover printing', eb_transfers: 'Cover move', eb_packing: 'Packing', ruling: 'Ruling run', floor: 'Floor job', other: 'Other note' };
   var EB_TAB = { eb_folding: 'folding', eb_inserts: 'inserts', eb_printing: 'printing', eb_transfers: 'transfers', eb_packing: 'packing' };
+  // 08/12/2026 (Tanuj): stage tabs in flow order. Approving printing before folding, folding before inserts and inserts before packing
+  // posts the stock each stage takes before the stage that uses it, so fewer lines need a flagged top-up.
+  var STAGES = [['', 'All stages'], ['printing', 'Printing'], ['folding', 'Folding'], ['inserts', 'Inserts'], ['packing', 'Packing'], ['other', 'Other']];
+  var STAGE_OF = { eb_printing: 'printing', eb_transfers: 'printing', eb_folding: 'folding', eb_inserts: 'inserts', eb_packing: 'packing' };
+  function stageOf(r) { return STAGE_OF[r.target] || 'other'; }
+  function stageRank(st) { for (var i = 1; i < STAGES.length; i++) if (STAGES[i][0] === st) return i; return STAGES.length; }
+  function capRank(cap) { var m = STAGES.length; cap.readings.forEach(function (r) { m = Math.min(m, stageRank(stageOf(r))); }); return m; }
+  // oldest production date first, then printing, folding, inserts, packing, other; then the shift and the order the sheets came in
+  function flowSort(caps) {
+    return caps.map(function (c, i) { return [c, i]; }).sort(function (a, b) {
+      var da = String(a[0].date || ''), db = String(b[0].date || '');
+      if (da !== db) return da < db ? -1 : 1;
+      var ra = capRank(a[0]), rb = capRank(b[0]);
+      if (ra !== rb) return ra - rb;
+      var sa = a[0].shift === 'Night Shift' ? 1 : 0, sb = b[0].shift === 'Night Shift' ? 1 : 0;
+      if (sa !== sb) return sa - sb;
+      return a[1] - b[1];
+    }).map(function (x) { return x[0]; });
+  }
   var STATUS = ['Planned', 'Not Started', 'Running', 'Paused', 'Completed', 'Carried Forward'];
   var ICON = {
     pending: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
@@ -194,19 +213,28 @@
       return '<button type="button" class="tab' + (t[4] ? ' a' : '') + (S.view === t[0] ? ' on' : '') + '" aria-pressed="' + (S.view === t[0] ? 'true' : 'false') + '" data-v="' + t[0] + '"><span class="l">' + ICON[t[0]] + esc(t[1]) + '</span><span class="v">' + t[2] + '</span><span class="s">' + esc(t[3]) + '</span></button>';
     }).join('');
     Array.prototype.forEach.call($('scn-tabs').children, function (b) { b.onclick = function () { S.view = b.getAttribute('data-v'); draw(); }; });
+    var sc = {};
+    STAGES.forEach(function (t) { sc[t[0]] = 0; });
+    S.caps.forEach(function (cap) { if (!areaOk(cap)) return; cap.readings.forEach(function (r) { if (!viewLine(r)) return; sc['']++; sc[stageOf(r)]++; }); });
+    $('scn-stages').innerHTML = STAGES.map(function (t) {
+      var on = S.stage === t[0];
+      return '<button type="button" class="stg' + (on ? ' on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '" data-s="' + t[0] + '">' + esc(t[1]) + ' <span class="n">' + sc[t[0]] + '</span></button>';
+    }).join('');
+    Array.prototype.forEach.call($('scn-stages').children, function (b) { b.onclick = function () { S.stage = b.getAttribute('data-s'); S.pageIdx = 0; S.pageKey = ''; draw(); }; });
   }
-  function showLine(r) {
+  function showLine(r) { return (!S.stage || stageOf(r) === S.stage) && viewLine(r); }
+  function viewLine(r) {
     // an "Already posted" / "Already captured" duplicate is settled (07/12/2026): it shows under All sheets with Keep, not in the To check list
     if (S.view === 'pending') return r.status === 'Pending' || (r.status === 'Duplicate' && !/^Already (posted|captured)/.test(r.result || ''));
     if (S.view === 'doubt') return r.status === 'Pending' && (r.confidence === 'Low' || !!r.doubts);
     if (S.view === 'done') return r.status === 'Approved';
     return true;
   }
+  function areaOk(cap) { var area = $('scn-area').value; return !area || String(cap.station || '').split(' · ')[0] === area; }
   function showCap(cap) {
-    var area = $('scn-area').value;
-    if (area && String(cap.station || '').split(' · ')[0] !== area) return false;
+    if (!areaOk(cap)) return false;
     if (S.view === 'unread') return unread(cap);
-    if (S.view === 'all') return true;
+    if (S.view === 'all') return !S.stage || cap.readings.some(function (r) { return stageOf(r) === S.stage; });
     return cap.readings.some(showLine);
   }
   function old(cap) { return !cap.read_status && String(cap.creation || '').slice(0, 10) < S.since; }
@@ -391,7 +419,7 @@
   function cleanN(rows) { return rows.filter(isClean).length; }
   function capHtml(cap, only) {
     var onPhoto = function (r) { if (only == null) return true; var p = (parseInt(r.photo_no, 10) || 1) - 1; if (p < 0 || p >= Math.max(cap.photos.length, 1)) p = 0; return p === only; };
-    var lines = cap.readings.filter(showLine), pend = cap.readings.filter(function (r) { return r.status === 'Pending' && !r.data._hold && onPhoto(r); }), dups = pend.filter(function (r) { return S.dup[r.name]; });
+    var lines = cap.readings.filter(showLine), pend = cap.readings.filter(function (r) { return r.status === 'Pending' && !r.data._hold && onPhoto(r) && (!S.stage || stageOf(r) === S.stage); }), dups = pend.filter(function (r) { return S.dup[r.name]; });
     var h = '<div class="cap" data-c="' + esc(cap.name) + '"><div class="caphead"><span class="ttl">' + esc(cap.station) + '</span>' +
       '<span class="meta">' + esc(dmy(cap.date)) + ' · ' + esc(cap.shift) + ' · sent by ' + esc(cap.sent_by) + ' · <a class="mono" href="/app/daily-production-capture/' + esc(cap.name) + '" target="_blank" rel="noopener">' + esc(cap.name) + '</a></span>' +
       readPill(cap) + '<span class="sp"></span>' + (dups.length ? '<button class="btn sm" data-a="clear-dups" data-names="' + esc(dups.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Set aside ' + dups.length + ' already posted</button>' : '') + (cleanN(pend) && cleanN(pend) < pend.length ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.filter(isClean).map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + ' title="Lines the reader is sure of, with no doubts, no duplicate and no failed check. The rest stay for line-by-line review.">Approve ' + cleanN(pend) + ' clean lines</button>' : '') + (pend.length > 1 ? '<button class="btn sm' + (cleanN(pend) < pend.length ? '' : ' pri') + '" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + '</div>';
@@ -441,7 +469,7 @@
     var keptStrips = {};
     Array.prototype.forEach.call(document.querySelectorAll('#scn-list .strip canvas'), function (c) { keptStrips[c.getAttribute('data-sk')] = c; });
     drawTabs();
-    var caps = S.caps.filter(showCap);
+    var caps = flowSort(S.caps.filter(showCap));
     var wd = document.querySelector('.wsum'); if (wd) S.wasteOpen = wd.open;
     var pages = [];
     caps.forEach(function (c) { pages = pages.concat(capPages(c)); });
