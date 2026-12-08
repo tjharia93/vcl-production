@@ -34,9 +34,18 @@ class Utils:
         return getdate(d) + dt.timedelta(days=n)
 
 
+class Db:
+    def __init__(self, service_user=None):
+        self.service_user = service_user
+
+    def get_single_value(self, doctype, field):
+        return self.service_user if (doctype, field) == ("Capture Reader Settings", "service_user") else None
+
+
 class Fake:
-    def __init__(self, caps, rds, today, form=None):
+    def __init__(self, caps, rds, today, form=None, service_user=None):
         self.caps, self.rds = caps, rds
+        self.db = Db(service_user)
         self.utils = Utils(today)
         self.form_dict = D(form or {})
         self.response = {}
@@ -60,12 +69,12 @@ def cap(name, date, station, shift="Day Shift", read="Read"):
     return D(name=name, date=date, station=station, shift=shift, read_status=read, creation=date)
 
 
-def rd(capture, status, pdate=None, summary="line", result=None, approved_on=None, name=None):
+def rd(capture, status, pdate=None, summary="line", result=None, approved_on=None, name=None, by=None):
     if result is None:
         result = "MAT-STE-1" if status == "Approved" else ""
     return D(name=name or capture + status, capture=capture, status=status, target="floor", production_date=pdate,
              shift="Day Shift", summary=summary, result=result, approved_on=approved_on,
-             approved_by="tanuj" if approved_on else None, photo_no=1)
+             approved_by=(by or "tanuj") if approved_on else None, photo_no=1)
 
 
 def run(fake, mode="scheduler", attach=False):
@@ -170,6 +179,28 @@ class TestReport(unittest.TestCase):
         rep = run(Fake(CAPS, RDS, "2026-12-07"), mode="api").response["message"]
         self.assertNotIn("Overrides since", rep["html"])
         self.assertNotIn("overrides", rep["subject"])
+
+    def test_auto_approved_listed(self):
+        rds = RDS + [
+            rd("C1", "Approved", "2026-12-05", "Folding A4 120 SL 1390", name="PCR-A1", result="Posted MAT-STE-2026-01100",
+               approved_on="2026-12-07 08:15:00", by="capture.reader@vimit.com"),
+            rd("C1", "Approved", "2026-12-05", "By hand", name="PCR-H1", approved_on="2026-12-07 08:20:00"),
+            rd("C1", "Approved", "2026-12-04", "Old auto", name="PCR-A0", approved_on="2026-12-05 11:00:00", by="capture.reader@vimit.com"),
+        ]
+        rep = run(Fake(CAPS, rds, "2026-12-07"), mode="api").response["message"]
+        self.assertEqual(rep["auto_approved"], ["PCR-A1"])
+        self.assertIn("Approved automatically since the last report: 1", rep["html"])
+        self.assertIn("Folding A4 120 SL 1390", rep["html"])
+        self.assertIn("1 auto-approved", rep["subject"])
+
+    def test_auto_user_from_settings(self):
+        rds = RDS + [rd("C1", "Approved", "2026-12-05", "x", name="PCR-A2", approved_on="2026-12-07 08:15:00", by="svc@vimit.com")]
+        rep = run(Fake(CAPS, rds, "2026-12-07", service_user="svc@vimit.com"), mode="api").response["message"]
+        self.assertEqual(rep["auto_approved"], ["PCR-A2"])
+
+    def test_no_auto_section_when_none(self):
+        rep = run(Fake(CAPS, RDS, "2026-12-07"), mode="api").response["message"]
+        self.assertNotIn("Approved automatically", rep["html"])
 
     def test_html_escaped(self):
         rds = RDS + [rd("C1", "Approved", "2026-12-05", "<script>x</script>")]

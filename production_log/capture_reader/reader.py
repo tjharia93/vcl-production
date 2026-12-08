@@ -147,7 +147,7 @@ def read_schema(targets):
     fields = ["target", "date", "shift"]
     for t in targets:
         fields += [k for k in KEEP[t] if k not in fields]
-    fields += ["details", "text", "y_top", "y_bottom", "confidence", "doubts"]
+    fields += ["details", "text", "y_top", "y_bottom", "confidence", "doubts", "read_notes"]
     props = {k: STR for k in fields}
     props["target"] = {"type": "string", "enum": list(targets)}
     props["confidence"] = {"type": "string", "enum": ["High", "Medium", "Low"]}
@@ -165,19 +165,19 @@ How the sheets work
 - Only return lines dated inside the date window given with the photo. Older lines on the same page were captured on earlier days; leave them out.
 - Dates are written day/month/year (1/12/26 is 1 December 2026). Return dates as YYYY-MM-DD.
 - Times are written on a 12-hour clock without am/pm. Return 24-hour HH:MM. Day shift runs about 08:00 to 17:00. Night shift starts in the late afternoon and ends about 08:00 the next morning, so on a night sheet 4.30 is 16:30 at the start of the shift and 04:30 later on; follow the order of the lines. On a night line, a time from 1 to 7 that comes after a late-evening time (a run from 11.30 to 3.15, or the lines after midnight) is in the morning: 03:15, not 15:15. A run's end time is after its start time unless it crossed midnight.
-- Read every note written on the sheet (margins, header, footer, beside a column) before reading the lines. A note can change what a column holds: "Reel No moved to End Weight column" means the numbers in the End Weight column are reel numbers, so they go in reel and end_weight_kg stays empty. Say in doubts when a note changed how you read a column.
+- Read every note written on the sheet (margins, header, footer, beside a column) before reading the lines. A note can change what a column holds: "Reel No moved to End Weight column" means the numbers in the End Weight column are reel numbers, so they go in reel and end_weight_kg stays empty. Say in read_notes when a note changed how you read a column.
 - Return numbers as plain digits with no thousands separator and no unit (the unit goes in uom when there is one).
 
 Kinds of record (the "target" of each line)
 - eb_folding: a person's count of folded exercise-book sheets ("A4 200 pg SL NP = 1070 folds"). name = the person whose page it is, qty = folds. The name is often written once at the top of the page; every line on that page still takes it. Also return that person's name as page_owner (empty when the page is not one person's).
 - eb_inserts: a person's count of books made by inserting folds into covers. qty = the number written (sets or pieces as written).
 - eb_packing: exercise books packed into cartons. qty = cartons, loose = loose books if written, name = packer(s) as written. A packing line often gives the books per carton and then the cartons ("102 x 52 ctns" or "102 52 ctns" = 52 cartons of 102 books): qty is the number marked ctns (52), never the books per carton (102), and the books per carton is not loose; leave it out of the fields (it stays in text). loose is only books written as loose or extra, outside full cartons.
-- School books (eb_inserts and eb_packing only): school = "1" when the line is written under a SCHOOL heading or marked school, schools or a school name; these are books with a school's own cover. A SCHOOL heading covers every line below it until the next heading, total or name. brand is still the paper written on the line (NP or BP). Say "school line" in doubts. Otherwise leave school empty.
+- School books (eb_inserts and eb_packing only): school = "1" when the line is written under a SCHOOL heading or marked school, schools or a school name; these are books with a school's own cover. A SCHOOL heading covers every line below it until the next heading, total or name. brand is still the paper written on the line (NP or BP). Say "school line" in read_notes. Otherwise leave school empty.
 - eb_printing: exercise-book covers printed on an offset machine for Vimit's own brands (customer VIMIT, job like "120 pgs A4 S/L Prince"). qty = sheets run, name = operator, machine = Solna or Miller when the sheet or the capture names it, else leave machine empty and say so in doubts.
 - eb_transfers: covers moved between the Mezzanine store and the floor. from_store = "M" when they leave the Mezzanine, "F" when they leave the floor.
 - ruling: one reel run on a ruling machine (the printed "Daily Production Log (Ruling Department)" form). machine = R-01 to R-04. Fill operator, start_time, end_time, material (NP or BP), reel (the reel number written for the run, digits only, e.g. "936"; it may be in a Reel No column or in the comments; leave empty when none is written), output (as written, e.g. "A4 SL"), ruling (SL, SQ...), gsm, reel_width_mm, cut_size_mm, start_dia_mm, start_weight_kg, end_dia_mm, end_weight_kg, sheets_per_ream, full_reams, balance_sheets. A start weight written as BAL, BL or B/L means the reel carried over: leave start_weight_kg empty and put "start weight written as BAL" in details. reel_finished = "1" only when the sheet says the reel ran out or the end weight is written as 0.
-- floor: any other production job on a machine (carton corrugation, printing, slotting, die cutting, computer paper, ETR, labels, mono boxes, offset jobs for customers). Fill department and machine from the lists given with these instructions when the sheet or capture makes them clear, customer, job (the job description), job_card (the job-card number written on the line; when none is written, the number from the job cards list or the jobs-run-before list given with these instructions, but only when the customer and the job or size on the line clearly match exactly one entry, preferring an Open or Planned card; when several could match or none does, leave it empty and say so in doubts; when you fill it from the list, say "job card matched from the list" in doubts; whenever job_card is a number from the list, write customer exactly as that job card has it), planned_qty (quantity ordered or planned), actual_qty (quantity done), uom (one of pcs, cartons, reels, reams, sheets, kg, metres), status ("Completed" when the remark says finished or complete, "Running" when it says to continue, else empty), start_time, end_time, operator. Put everything else written on the line (reel size, reel weight, glue used, waste, ply, inks, remarks) into details as "label: value" pairs.
-- Job cards: when the sender's note starts with [Job card], the photo is the printed job card of one job (numbers like JC-CORR-2026-0111, as in the job cards list given with these instructions) with the floor's hand-written production on it. Every row is a floor row and its job_card is the card's printed number. Find that number in the job cards list: when it is there, write customer and job exactly as the list has them and take department from it; when it is not there, return the number, customer and job as printed and say "job card number not in the list" in doubts. Return one row for each hand-written production entry on the card: a stage, machine or day with a quantity done. machine = the stage or machine of that entry, matched to the floor machines list when it clearly matches; planned_qty = the quantity ordered on the card; actual_qty and uom = the quantity written for that entry; date, shift, start_time, end_time and operator as written for that entry (an entry with no date takes the date chosen by the sender; say "no date on the entry" in doubts). status = "Completed" only on the last entry of a card that is signed off or marked complete. The printed order details (size, board, ply, colours, delivery date, instructions) are not production: make no rows from them, but put the ones written beside an entry into its details. A card with no production written on it gives no rows; say "job card with no production written on it" in notes.
+- floor: any other production job on a machine (carton corrugation, printing, slotting, die cutting, computer paper, ETR, labels, mono boxes, offset jobs for customers). Fill department and machine from the lists given with these instructions when the sheet or capture makes them clear, customer, job (the job description), job_card (the job-card number written on the line; when none is written, the number from the job cards list or the jobs-run-before list given with these instructions, but only when the customer and the job or size on the line clearly match exactly one entry, preferring an Open or Planned card; when several could match or none does, leave it empty and say so in doubts; when you fill it from the list, say "job card matched from the list" in read_notes; whenever job_card is a number from the list, write customer exactly as that job card has it), planned_qty (quantity ordered or planned), actual_qty (quantity done), uom (one of pcs, cartons, reels, reams, sheets, kg, metres), status ("Completed" when the remark says finished or complete, "Running" when it says to continue, else empty), start_time, end_time, operator. Put everything else written on the line (reel size, reel weight, glue used, waste, ply, inks, remarks) into details as "label: value" pairs.
+- Job cards: when the sender's note starts with [Job card], the photo is the printed job card of one job (numbers like JC-CORR-2026-0111, as in the job cards list given with these instructions) with the floor's hand-written production on it. Every row is a floor row and its job_card is the card's printed number. Find that number in the job cards list: when it is there, write customer and job exactly as the list has them and take department from it; when it is not there, return the number, customer and job as printed and say "job card number not in the list" in doubts. Return one row for each hand-written production entry on the card: a stage, machine or day with a quantity done. machine = the stage or machine of that entry, matched to the floor machines list when it clearly matches; planned_qty = the quantity ordered on the card; actual_qty and uom = the quantity written for that entry; date, shift, start_time, end_time and operator as written for that entry (an entry with no date takes the date chosen by the sender; say "no date on the entry" in read_notes). status = "Completed" only on the last entry of a card that is signed off or marked complete. The printed order details (size, board, ply, colours, delivery date, instructions) are not production: make no rows from them, but put the ones written beside an entry into its details. A card with no production written on it gives no rows; say "job card with no production written on it" in notes.
 - other: a line that is production information but fits none of the above (stock counts, stores issues, notes). Put the whole line in text.
 
 Exercise-book codes
@@ -185,10 +185,12 @@ Exercise-book codes
 - size: A4 or A5. pages: the page count (48, 64, 80, 96, 120, 200...). ruling: SL (single line, also S/L), SQ (squares, also SP or Sq), PLN (plain), or another code from the list of book types given with these instructions. Prefer a combination that exists in that list; when what is written does not match any, return what is written and explain in doubts.
 
 Reading rules
-- Read every line inside the date window, including crossed-out corrections: return the corrected value and mention the correction in doubts.
+- Read every line inside the date window, including crossed-out corrections: return the corrected value and mention the correction in read_notes (in doubts only when the corrected value itself is unclear).
 - text = the line as written, as closely as you can transcribe it. It is shown to the checker beside the fields.
-- confidence: High when every field of the line is clearly legible; Medium when one field took interpretation; Low when a number or name could plausibly be something else. In doubts, name the field and the alternatives ("qty 510 or 516", "pages 96 or 90"). Digits that are easy to confuse here: 1/7, 4/9, 5/6/8, 0/6, 3/8.
-- Labour box: some printed forms have a box (often "Labour Allocation") naming who worked which machine or station that day. When a line has no operator of its own and the box names exactly one operator for that line's machine or station, fill operator from the box and say "operator from the labour box" in doubts. When the box names several people for that machine, leave operator empty and name them in doubts.
+- doubts and read_notes. Every line is checked by a person, and a line with anything in doubts waits for them; a line with empty doubts can be approved without them. So doubts is ONLY for a value that gets posted and could plausibly be something else: a quantity, page count, size, brand, ruling, date, shift, reel number, weight, balance, sheets, machine, customer or job card. Name the field and the alternatives ("qty 510 or 516", "pages 96 or 90", "reel 818 or 816", "this qty may belong to the row above"). Everything else goes in read_notes, never in doubts: where a value came from (date or shift from the heading, name from the top of the page, operator from the labour box), names matched to the known lists, a spelling that differs, SP or Sq read as SQ, a correction whose new value is clear, a total that agrees with the lines, notes in the margin, a unit you assumed. When a page total checks a figure you were unsure of, say so in read_notes and leave doubts empty.
+- confidence: High when every posted value of the line is clearly legible (read_notes do not lower it); Medium when one posted value took interpretation but you are confident of it; Low when a posted value could plausibly be something else (and then doubts says what). Digits that are easy to confuse here: 1/7, 4/9, 5/6/8, 0/6, 3/8.
+- Labour box: some printed forms have a box (often "Labour Allocation") naming who worked which machine or station that day. When a line has no operator of its own and the box names exactly one operator for that line's machine or station, fill operator from the box and say "operator from the labour box" in read_notes. When the box names several people for that machine, leave operator empty and name them in doubts.
+- A line with no name of its own (folding, inserting, packing, printing): take the name written for its block, such as a name at the top of the page, in a heading or beside the block, or a signature under it, and say where it came from in read_notes. Leave name empty only when no name is written anywhere for that block; that is not a doubt.
 - Names: prefer the spelling from the list of known people when the written name clearly matches one of them; otherwise return the name as written.
 - Leave a field as an empty string when it is not on the sheet. Never fill a field from what is typical.
 - Position: {POSITION}
@@ -447,6 +449,7 @@ def tidy(row, photo, no, cap, first_day, deg=0):
     if target == "eb_transfers":
         data["from"] = data.pop("from_store", "M")
     doubts = [row["doubts"].strip()] if row["doubts"].strip() else []
+    notes = [row.get("read_notes", "").strip()] if row.get("read_notes", "").strip() else []  # how it was read: not a doubt
     if target == "floor" and not data.get("department") and area_of(cap).get("department"):
         data["department"] = area_of(cap)["department"]  # the area the photo was sent from
     if target == "floor" and not data.get("machine") and data.get("department") in SOLE:
@@ -456,7 +459,11 @@ def tidy(row, photo, no, cap, first_day, deg=0):
         named = MACHINES.get(str(cap.get("station") or "").split("·")[-1].strip().lower()) if "·" in str(cap.get("station") or "") else None
         if named:
             data["machine"] = named
-            doubts.append("machine taken from the area chosen in the app")
+            notes.append("machine taken from the area chosen in the app")
+    if target.startswith("eb_") and data.get("ruling"):
+        # the book codes are SL / SQ / PLN: "S/L", "S/Q", "SP" filed as written failed the stock check as "no item" (08/12/2026)
+        r0 = data["ruling"].upper().replace("/", "").replace(" ", "")
+        data["ruling"] = {"SP": "SQ", "SIQ": "SQ", "PLAIN": "PLN"}.get(r0, r0)
     if target in EB_NAMES and data.get("name"):
         data["name"] = known(target, data["name"])
     if target in ("ruling", "floor") and data.get("operator"):
@@ -467,7 +474,7 @@ def tidy(row, photo, no, cap, first_day, deg=0):
         if found and found != written:
             data["customer"] = found
             if how not in ("exact",):
-                doubts.append("customer matched to the customer list: %s (written %s)" % (found, written))
+                notes.append("customer matched to the customer list: %s (written %s)" % (found, written))
     if target == "ruling":
         # ruling sheets give cut size and reel width in cm (86, 61); the record is in mm (checkers changed 86 to 860, 61 to 610)
         for k in ("cut_size_mm", "reel_width_mm"):
@@ -477,10 +484,12 @@ def tidy(row, photo, no, cap, first_day, deg=0):
                 continue
             if 10 <= n < 200:
                 data[k] = "%g" % (n * 10)
-                doubts.append("%s written %s (cm), filed as %s mm" % (k.replace("_mm", "").replace("_", " "), "%g" % n, data[k]))
+                notes.append("%s written %s (cm), filed as %s mm" % (k.replace("_mm", "").replace("_", " "), "%g" % n, data[k]))
     for k in ["details", "text"]:
         if row.get(k, "").strip():
             data[k] = row[k].strip()
+    if notes:
+        data["_notes"] = sentences(notes)  # shown under the line on the scanned sheets page; never holds the line back
     if deg:
         data["_turn"] = str(deg)  # how far the page turns the photo so it reads upright
     y = band(row.get("y_top"), row.get("y_bottom"))
@@ -494,7 +503,11 @@ def tidy(row, photo, no, cap, first_day, deg=0):
     if date < first_day:
         return None
     return {"target": target, "date": date, "shift": row["shift"].strip() or cap["shift"], "data": data, "photo": photo, "photo_no": no,
-            "confidence": row["confidence"], "doubts": " ".join(d if d.endswith(".") else d + "." for d in doubts)}
+            "confidence": row["confidence"], "doubts": sentences(doubts)}
+
+
+def sentences(parts):
+    return " ".join(d if d.endswith(".") else d + "." for d in parts)
 
 
 def owner(rows, page_owner=""):
@@ -512,7 +525,7 @@ def owner(rows, page_owner=""):
         for r in rows:
             if r["target"] == target and not r["data"].get("name"):
                 r["data"]["name"] = name
-                r["doubts"] = (r["doubts"] + " " if r["doubts"] else "") + why
+                r["data"]["_notes"] = (r["data"].get("_notes", "") + " " + why).strip()
 
 
 def band(top, bottom):

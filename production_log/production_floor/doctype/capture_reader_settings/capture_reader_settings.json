@@ -15,6 +15,10 @@
   "reading_to_hour",
   "daily_capture_limit",
   "stale_claim_minutes",
+  "section_auto",
+  "auto_approve",
+  "column_break_auto",
+  "auto_approve_days",
   "section_models",
   "strong_model",
   "column_break_models",
@@ -80,6 +84,29 @@
    "label": "Free a Stuck Claim After (minutes)"
   },
   {
+   "fieldname": "section_auto",
+   "fieldtype": "Section Break",
+   "label": "Auto-approval"
+  },
+  {
+   "default": "0",
+   "fieldname": "auto_approve",
+   "fieldtype": "Check",
+   "label": "Auto-approve Clean Lines",
+   "description": "Every hour (at :15, in reading hours) approve the lines nobody needs to look at: reader sure, no doubt, stock check passes, not a possible repeat, floor lines with a machine, customer and job. Ruling lines never. Signed by Run As and listed in the 10:00 email. Untick to stop."
+  },
+  {
+   "fieldname": "column_break_auto",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "14",
+   "fieldname": "auto_approve_days",
+   "fieldtype": "Int",
+   "label": "Look Back (days)",
+   "description": "Lines whose sheet date is older than this wait for a person."
+  },
+  {
    "fieldname": "section_models",
    "fieldtype": "Section Break",
    "label": "Models",
@@ -124,7 +151,7 @@
  "index_web_pages_for_search": 0,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-07 00:00:00.000000",
+ "modified": "2026-12-08 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "Production Floor",
  "name": "Capture Reader Settings",

@@ -30,6 +30,10 @@ RULES_PREFIX = "capture_reader_rules"
 OVERRIDE_PREFIX = "OVERRIDE:"
 REPORT_TIME = "10:00:00"   # overrides approved between yesterday and today at this time
 
+# Lines approved by the hourly auto-approval (Capture Reader Settings > Auto-approve Clean Lines) are signed
+# by the reader's service user; they are listed so a person sees every line nobody looked at.
+AUTO_USER = "capture.reader@vimit.com"
+
 BADGE = {"Approved": '<span style="color:#1B7A45;font-weight:bold">&#10003; approved</span>',
          "Pending": '<span style="color:#B86B00;font-weight:bold">&#9203; pending</span>',
          "Duplicate": '<span style="color:#8A909E">= iPad</span>'}
@@ -135,6 +139,8 @@ def build(today):
     lines = []
     pending_all = {}
     overrides = []
+    auto = []
+    auto_user = auto_approver()
     win_from = ds(frappe.utils.add_days(today, -1)) + " " + REPORT_TIME
     win_to = ds(today) + " " + REPORT_TIME
     for r in rds:
@@ -143,6 +149,8 @@ def build(today):
         pd = ds(r.production_date) if r.production_date else (ds(cap.date) if cap else "")
         if is_override(r) and r.approved_on and win_from <= str(r.approved_on)[:19] < win_to:
             overrides.append([r, cap, pd])
+        if r.status == "Approved" and r.approved_by == auto_user and r.approved_on and win_from <= str(r.approved_on)[:19] < win_to:
+            auto.append([r, cap, pd])
         if r.status == "Pending":
             pa = pending_all.setdefault(pd, {})
             pa[a] = pa.get(a, 0) + 1
@@ -185,6 +193,21 @@ def build(today):
             h.append('<tr><td ' + td + '>' + esc(r.name) + '</td><td ' + td + '>' + esc(nice(o[2]) if o[2] else "") +
                      '</td><td ' + td + '>' + esc(o[1].station if o[1] else "") + '</td><td ' + td + '>' +
                      esc(override_text(r)) + '</td><td ' + td + '>' + esc(r.approved_by or "") + '</td></tr>')
+        h.append('</table>')
+
+    # 0a. Approved automatically: nobody looked at these, so they are listed one by one
+    if auto:
+        h.append('<h3 style="color:#2B3990;margin:16px 0 4px">Approved automatically since the last report: ' + str(len(auto)) + '</h3>')
+        h.append('<p style="margin:0 0 4px;color:#4A4F5C;font-size:12px">Reader sure, no doubt, stock check passed. '
+                 'Ruling is never approved automatically. To stop it, untick Auto-approve Clean Lines in Capture Reader Settings.</p>')
+        h.append('<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Reading</th><th ' + th +
+                 '>Day</th><th ' + th + '>Station</th><th ' + th + '>Line</th><th ' + th + '>Posted</th></tr>')
+        auto.sort(key=lambda x: (x[2], str(x[0].approved_on)))
+        for o in auto:
+            r = o[0]
+            h.append('<tr><td ' + td + '>' + esc(r.name) + '</td><td ' + td + '>' + esc(nice(o[2]) if o[2] else "") +
+                     '</td><td ' + td + '>' + esc(o[1].station if o[1] else "") + '</td><td ' + td + '>' +
+                     esc(r.summary or "") + '</td><td ' + td + '>' + esc(r.result or "") + '</td></tr>')
         h.append('</table>')
 
     # 0b. What the sheets say happened (approved and not yet approved)
@@ -279,9 +302,15 @@ def build(today):
 
     subject = ("Production capture " + nice(day) + ": " + str(st["Approved"]) + " approved, " +
                str(st["Pending"]) + " pending, " + str(len(missing)) + " areas not uploaded" +
-               (", " + str(len(overrides)) + " overrides" if overrides else ""))
+               (", " + str(len(overrides)) + " overrides" if overrides else "") +
+               (", " + str(len(auto)) + " auto-approved" if auto else ""))
     return {"day": day, "subject": subject, "html": "".join(h), "missing": missing, "counts": st,
-            "pending_total": total_pending, "overrides": [o[0].name for o in overrides]}
+            "pending_total": total_pending, "overrides": [o[0].name for o in overrides], "auto_approved": [o[0].name for o in auto]}
+
+
+def auto_approver():
+    u = frappe.db.get_single_value("Capture Reader Settings", "service_user")
+    return u or AUTO_USER
 
 
 def rules_file():

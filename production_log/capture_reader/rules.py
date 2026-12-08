@@ -52,3 +52,70 @@ def rules_markdown(day, added, lessons, summary=""):
 	out += ["- " + x for x in lessons] if lessons else ["No rules yet."]
 	out += ["", "They live in the ERPNext Note \"Capture Reader Lessons\". Delete a line there to drop a rule.", ""]
 	return "\n".join(out)
+
+
+# ---------------------------------------------------------------- hourly auto-approval (Tanuj 08/12/2026)
+# A line goes through without a person only when nothing about it needs one. Ruling never does: it issues reel paper.
+EB_TAB = {"eb_printing": "printing", "eb_folding": "folding", "eb_inserts": "inserts", "eb_packing": "packing"}
+STAGE_ORDER = ["eb_printing", "eb_folding", "eb_inserts", "eb_packing", "floor", "other"]
+NOT_YET = ("Likely repeat", "Changed since approval")
+DONE_READING = ("Read", "Nothing found")
+
+
+def eb_row(r):
+	"""The row Production Logs plans and posts for an exercise-book reading (same as the scanned sheets page sends)."""
+	d = r.get("data") or {}
+	return {
+		"row_id": r["name"], "tab": EB_TAB[r["target"]], "date": str(r.get("production_date") or "")[:10], "shift": r.get("shift") or "",
+		"name": d.get("name") or "", "machine": d.get("machine") or "", "from": d.get("from") or "M",
+		"brand": d.get("brand") or "", "size": d.get("size") or "", "pages": d.get("pages") or "", "ruling": d.get("ruling") or "",
+		"qty": d.get("qty") or "", "loose": d.get("loose") or "", "school": 1 if str(d.get("school") or "") == "1" else 0,
+		"note": "Reading %s read from photo %s (approved automatically)" % (r["name"], r.get("capture") or ""),
+	}
+
+
+def why_not_auto(r, read_status, plan=None, machines=()):
+	"""Empty when the reading can be approved with no one looking; else the first reason it waits for a person."""
+	d = r.get("data") or {}
+	t = r.get("target") or ""
+	if r.get("status") != "Pending":
+		return "not pending"
+	if t not in STAGE_ORDER:
+		return "ruling and transfers are always checked by a person" if t else "no kind"
+	if read_status not in DONE_READING:
+		return "sheet still being read"
+	if str(d.get("_hold") or "").strip():
+		return "on hold"
+	if (r.get("confidence") or "") == "Low":
+		return "reader unsure"
+	if str(r.get("doubts") or "").strip():
+		return "reader doubt"
+	if str(r.get("result") or "").startswith(NOT_YET):
+		return "possible repeat or changed since approval"
+	if t in EB_TAB:
+		if not plan:
+			return "stock check not run"
+		if plan.get("errors"):
+			return "stock check fails"
+		if plan.get("dup"):
+			return "already posted"
+		if any("New item" in w for w in plan.get("warnings") or []):
+			return "would create a new item"
+	if t == "floor":
+		if str(d.get("machine") or "").strip().lower() not in {m.lower() for m in machines}:
+			return "no machine"
+		if not str(d.get("customer") or "").strip() or not str(d.get("job") or "").strip():
+			return "no customer or job"
+	return ""
+
+
+def auto_pick(captures, plans, machines):
+	"""Readings to approve now, in stage order (printing, folding, inserts, packing, then floor and other lines).
+	captures: the capture_reader list (each with read_status and readings); plans: Production Logs plan results by row_id."""
+	out = []
+	for c in captures:
+		for r in c.get("readings") or []:
+			if not why_not_auto(r, c.get("read_status"), plans.get(r.get("name")), machines):
+				out.append(r)
+	out.sort(key=lambda r: (STAGE_ORDER.index(r["target"]), str(r.get("production_date") or ""), 0 if r.get("shift") == "Day Shift" else 1, r["name"]))
+	return out

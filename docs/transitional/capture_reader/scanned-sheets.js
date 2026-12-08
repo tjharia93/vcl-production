@@ -294,6 +294,8 @@
       (open ? confPill(r) : '') + '<span class="written" title="As written on the sheet">' + esc(r.data.text || r.summary || '') + '</span></div>';
     if (r.photo && r.data._y) h += '<div class="strip" data-a="strip" data-strip="' + esc(r.name) + '" title="This line on the photo. Click to see more of the sheet around it."></div>';
     if (r.doubts && r.status !== 'Approved') h += '<div class="doubt"><b>Check against the photo:</b> ' + esc(r.doubts) + '</div>';
+    // 08/12/2026: how the reader read the line (heading used, names matched, units). Information only: it never holds a line back.
+    if (r.data && r.data._notes) h += '<div class="muted" style="font-size:12px;color:#6B7280;margin-top:2px">Read: ' + esc(r.data._notes) + '</div>';
     var grouped = groupedFields(r);
     h += '<div class="field-groups">' + grouped.map(function (entry, index) {
       var f = entry.field, first = index === 0 || grouped[index - 1].group !== entry.group;

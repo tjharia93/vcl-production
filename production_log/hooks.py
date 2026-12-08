@@ -213,6 +213,11 @@ scheduler_events = {
 		"30 * * * *": [
 			"production_log.capture_reader.jobs.nightly_learn",
 		],
+		# Approve the capture lines nobody needs to look at (off until Capture Reader Settings >
+		# Auto-approve Clean Lines is ticked; never ruling). Tanuj 08/12/2026.
+		"15 * * * *": [
+			"production_log.capture_reader.jobs.hourly_auto_approve",
+		],
 	},
 }
 

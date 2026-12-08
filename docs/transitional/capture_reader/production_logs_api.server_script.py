@@ -373,8 +373,8 @@ def plan_rows(rows):
         pages = clean_int(r.get("pages"))
         if not pages:
             res["errors"].append("Pages missing.")
-        ruling = str(r.get("ruling") or "").strip().upper()
-        ruling = {"PLAIN": "PLN", "SP": "SQ", "SQUARE": "SQ", "SINGLE LINE": "SL"}.get(ruling, ruling)
+        ruling = str(r.get("ruling") or "").strip().upper().replace("/", "").replace(" ", "")  # S/L -> SL (08/12/2026: S/L read lines failed as "no item")
+        ruling = {"SINGLELINE": "SL", "PLAIN": "PLN", "SP": "SQ", "SQUARE": "SQ", "SINGLE LINE": "SL"}.get(ruling, ruling)
         if not ruling:
             res["errors"].append("Ruling missing.")
         qty = clean_int(r.get("qty"))
@@ -382,7 +382,10 @@ def plan_rows(rows):
             res["errors"].append("Quantity must be a whole number above 0.")
         name = str(r.get("name") or "").strip()
         if tab in ["folding", "inserts", "printing", "packing"] and not name:
-            res["errors"].append("Name missing.")
+            # Tanuj 08/12/2026: a sheet with no folder, packer or operator name still posts; the name only labels the entry.
+            name = "Not written"
+            r["name"] = name
+            res["warnings"].append("No name on the sheet: posts as \"Not written\".")
         if res["errors"]:
             res["ok"] = False
             continue
