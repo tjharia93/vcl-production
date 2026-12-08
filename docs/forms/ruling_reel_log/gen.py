@@ -49,8 +49,7 @@ def row(n, ex):
 <td>{boxes(2, g('width', ''))}</td>
 <td>{out_boxes(g('out', ''))}</td>
 <td>{boxes(3, g('sw', ''))}</td>
-<td>{boxes(3, g('ew', ''))}</td>
-<td class="tickcell">{tick('', g('fin'))}</td>
+<td class="status">{tick('Finished', g('fin'))}{tick('Left on', g('left'))}</td>
 <td>{boxes(2, g('reams', ''))}</td>
 <td>{boxes(3, g('bal', ''))}</td>
 </tr>'''
@@ -63,7 +62,7 @@ def page(example=False):
             1: dict(reel="1035", out="A4 SL", paper="NP", gsm="45.0", cut="86", width="61", carried=1, start="7:30", end="9:10", fin=1, reams="16", bal="339"),
             2: dict(reel="1107", out="A4 SL", paper="NP", gsm="45.0", cut="86", width="61", start="9:25", end="11:50", sw="370", fin=1, reams="28", bal="288"),
             3: dict(reel="831", out="A4 SL", paper="NP", gsm="42.5", cut="86", width="61", start="12:05", end="14:20", sw="354", fin=1, reams="28", bal="40"),
-            4: dict(reel="853", out="A5 SQ", paper="BP", gsm="50.0", cut="67", width="61", start="14:35", end="17:00", sw="366", ew="148", reams="17", bal="5"),
+            4: dict(reel="853", out="A5 SQ", paper="BP", gsm="50.0", cut="67", width="61", start="14:35", end="17:00", sw="366", left=1, reams="17", bal="5"),
         }
     E = example
     rows = "".join(row(i, ex.get(i, {})) for i in range(1, ROWS + 1))
@@ -83,7 +82,7 @@ def page(example=False):
 </div>
 
 <table>
-<colgroup><col class="c-no"><col class="c-reel"><col class="c-tick"><col class="c-time"><col class="c-time"><col class="c-paper"><col class="c-gsm"><col class="c-cm"><col class="c-cm"><col class="c-out"><col class="c-kg"><col class="c-kg"><col class="c-tick"><col class="c-reams"><col class="c-bal"></colgroup>
+<colgroup><col class="c-no"><col class="c-reel"><col class="c-tick"><col class="c-time"><col class="c-time"><col class="c-paper"><col class="c-gsm"><col class="c-cm"><col class="c-cm"><col class="c-out"><col class="c-kg"><col class="c-status"><col class="c-reams"><col class="c-bal"></colgroup>
 <thead><tr>
 <th class="no"></th>
 <th>REEL No.</th>
@@ -96,8 +95,7 @@ def page(example=False):
 <th>REEL<br>WIDTH <small>cm</small></th>
 <th>OUTPUT<br><small>A4 SL</small></th>
 <th>START<br>WEIGHT <small>kg</small></th>
-<th>END<br>WEIGHT <small>kg</small></th>
-<th>REEL<br>FINISHED</th>
+<th>REEL AT END<br><small>tick one</small></th>
 <th>FULL<br>REAMS</th>
 <th>LOOSE<br>SHEETS</th>
 </tr></thead>
@@ -106,7 +104,7 @@ def page(example=False):
 
 <div class="rules">
  <div><b>Carried over</b> &rarr; still write the reel number. Leave start weight empty.</div>
- <div><b>Reel finished</b> &rarr; tick it. Leave end weight empty. &nbsp; Not finished &rarr; weigh it, write end weight.</div>
+ <div><b>Reel at end</b> &rarr; tick Finished when the reel ran out, Left on when it stays on the machine for the next shift.</div>
  <div><b>Loose sheets</b> are under 500. &nbsp; One digit per box. &nbsp; No ditto marks.</div>
 </div>
 

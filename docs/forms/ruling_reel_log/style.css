@@ -26,8 +26,8 @@ td .tk i { width: 7.5mm; height: 7.5mm; }
 .line.short { width: 10mm; margin-right: 1mm; }
 
 table { width: 100%; border-collapse: collapse; margin-top: 4mm; table-layout: fixed; }
-col.c-no { width: 7mm; } col.c-reel { width: 26mm; } col.c-tick { width: 13mm; } col.c-time { width: 27mm; }
-col.c-paper { width: 14mm; } col.c-gsm { width: 22mm; } col.c-cm { width: 14mm; } col.c-out { width: 28mm; }
+col.c-no { width: 7mm; } col.c-reel { width: 27mm; } col.c-tick { width: 15mm; } col.c-time { width: 28mm; }
+col.c-paper { width: 14mm; } col.c-gsm { width: 22mm; } col.c-cm { width: 14mm; } col.c-out { width: 28mm; } col.c-status { width: 27mm; }
 col.c-kg { width: 20mm; } col.c-reams { width: 14mm; } col.c-bal { width: 20mm; }
 .gap { width: 1.8mm; }
 td.time-c i.b { width: 5.4mm; }
@@ -51,3 +51,5 @@ em { font-style: italic; color: #1a3aa8; font-size: 15pt; position: absolute; in
 em.hand { position: static; font-size: 9pt; }
 .example { position: absolute; top: 9mm; right: 13mm; border: 0.4mm solid #1a3aa8; color: #1a3aa8; font-weight: bold; font-size: 11pt; padding: 0.5mm 4mm; letter-spacing: 2pt; }
 .grid .f:last-child label { width: auto; margin-right: 2.5mm; }
+td.status .tk { display: flex; margin: 1.2mm 0 1.2mm 3mm; font-size: 9pt; }
+td.status .tk i { width: 5.5mm; height: 5.5mm; }
