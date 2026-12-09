@@ -295,7 +295,7 @@ fixtures = [
 	},
 	{
 		# Carton Spec tab on Item (type, size, ply, flute, joint, print, blank, board
-		# layers), shown only for item groups starting "Carton".
+		# layers), shown only for item groups whose name contains "Carton" (incl. Empty Cartons).
 		"dt": "Custom Field",
 		"filters": [["name", "like", "Item-ctn\\_%"]],
 	},

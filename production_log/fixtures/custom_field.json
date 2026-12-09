@@ -9704,7 +9704,7 @@
   "button_color": "",
   "collapsible": 0,
   "columns": 0,
-  "depends_on": "eval:(doc.item_group||'').indexOf('Carton')===0",
+  "depends_on": "eval:(doc.item_group||'').indexOf('Carton')!==-1",
   "description": "",
   "doctype": "Custom Field",
   "dt": "Item",
