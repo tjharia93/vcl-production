@@ -1,6 +1,6 @@
 # Machine-wise floor logs (prototypes, 08/12/2026)
 
-Carton (CTN-1), Label (LBL-1) and ETR (ETR-1) production logs in the same style as the ruling RUL-2 form:
+Carton (CTN-C corrugation: reels in / board out; CTN-P pasting: sheets in / boards out; CTN-K converting: pieces in / good out), Label (LBL-P press: substrate metres in / master reels out; LBL-S rewinding: master reel in / rolls out) and ETR (ETR-1) production logs in the same style as the ruling RUL-2 form:
 one sheet per machine per shift, six numbered rows, digit boxes, job card number boxes with the prefix printed,
 "Job at end: Done / Continues" ticks. Page 1 blank, page 2 filled-in example.
 

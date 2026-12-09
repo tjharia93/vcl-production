@@ -1,9 +1,10 @@
-# Builds the machine-wise floor logs (Carton, Label, ETR) in the RUL-2 style: page 1 blank, page 2 a filled-in example.
+# Builds the machine-wise floor logs in the RUL-2 style: page 1 blank, page 2 a filled-in example.
+# Carton: corrugation (reels in, board out), pasting (sheets in, boards out), converting (pieces in, good out).
+# Labels: press (substrate metres in, master reels out), rewinding (master reel in, rolls out). ETR: rolls.
 # Then: node render.js  (writes <name>.pdf, <name>-p1.png, <name>-p2.png for every <name>.html here)
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROWS = 6
 
 
 def boxes(n, val=""):
@@ -33,101 +34,159 @@ def line(val=""):
     return '<span class="wline"><em class="hand">%s</em></span>' % val
 
 
-def status(v):
-    return '<td class="status">%s%s</td>' % (tick("Done", v == "done"), tick("Continues", v == "cont"))
+def C(head, w, fn):
+    return (head, w, fn)
 
 
-# Each column: (header html, width mm, cell function(row dict) -> td inner html). The last column is always JOB AT END.
+JOB = ("Done", "Continues")
+REEL = ("Finished", "Left on")
+T_START = C("START<br><small>time</small>", 27, lambda r: time_boxes(r.get("start", "")))
+T_END = C("END<br><small>time</small>", 27, lambda r: time_boxes(r.get("end", "")))
+CARTON_JC = C("JOB CARD No.<br><small>last 4 digits</small>", 40, lambda r: jc("JC-CORR-", 4, r.get("jc", "")))
+LABEL_JC = C("JOB CARD No.<br><small>last 5 digits</small>", 42, lambda r: jc("JC-LBL-", 5, r.get("jc", "")))
+COMMON = "One sheet per machine per shift. &nbsp; One digit per box, filled from the right. &nbsp; No ditto marks."
+
 FORMS = {
-    "carton_log": dict(
-        title="CARTON PRODUCTION LOG", code="CTN-1",
-        machines=["Corrugation", "Pasting", "Creasing", "Printing", "Slotting", "Die cutting", "Stitching", "Gluing", "Bundling"],
-        cols=[
-            ("JOB CARD No.<br><small>last 4 digits</small>", 40, lambda r: jc("JC-CORR-", 4, r.get("jc", ""))),
-            ("CUSTOMER<br><small>short name</small>", 50, lambda r: line(r.get("cust", ""))),
-            ("START<br><small>time</small>", 27, lambda r: time_boxes(r.get("start", ""))),
-            ("END<br><small>time</small>", 27, lambda r: time_boxes(r.get("end", ""))),
-            ("PIECES<br>DONE", 34, lambda r: boxes(5, r.get("qty", ""))),
-            ("WASTE<br><small>pieces</small>", 22, lambda r: boxes(3, r.get("waste", ""))),
-            ("GLUE <small>kg</small><br><small>corr. / pasting</small>", 22, lambda r: boxes(3, r.get("glue", ""))),
+    "carton_1_corrugation": dict(
+        title="CORRUGATION LOG", code="CTN-C", dept="Carton", compact=True,
+        machines=["Corrugator 01", "Corrugator 02", "Sheeter"],
+        extra=("Starch / glue used this shift", lambda E: boxes(3, "60" if E else "") + "&nbsp;kg"),
+        tables=[
+            dict(title="IN &nbsp;·&nbsp; reels loaded", rows=4, rh=12, end=("REEL AT END", REEL), cols=[
+                CARTON_JC,
+                C("REEL No.", 34, lambda r: boxes(4, r.get("reel", ""))),
+                C("USED AS<br><small>tick one</small>", 44, lambda r: tick("Liner", r.get("as") == "L") + tick("Flute", r.get("as") == "F")),
+                C("START WEIGHT<br><small>kg</small>", 34, lambda r: boxes(4, r.get("kg", ""))),
+                C("REEL WIDTH<br><small>cm</small>", 30, lambda r: boxes(3, r.get("w", "")))]),
+            dict(title="OUT &nbsp;·&nbsp; board made", rows=4, rh=12, end=("JOB AT END", JOB), cols=[
+                CARTON_JC, T_START, T_END,
+                C("SHEETS OUT<br><small>good sheets</small>", 36, lambda r: boxes(5, r.get("sheets", ""))),
+                C("WASTE<br><small>kg</small>", 26, lambda r: boxes(3, r.get("waste", "")))]),
         ],
-        rules=["<b>Job card No.</b> &rarr; the last 4 digits printed on the job card (JC-CORR-2026-<b>0115</b>). No job card &rarr; leave it empty and write the customer and job in Notes.",
-               "<b>Pieces done</b> = good pieces off this machine in this run. &nbsp; <b>Job at end</b> &rarr; Done when this machine has finished the job, Continues when it carries on later."],
-        example=dict(machine="Corrugation", op="Wafula", rows=[
-            dict(jc="0115", cust="NERAPH", start="8:00", end="10:30", qty="520", waste="12", glue="45", st="done"),
-            dict(jc="0112", cust="ADDCARE", start="10:45", end="13:00", qty="1000", waste="25", glue="70", st="cont"),
-            dict(jc="0102", cust="BEST MFG", start="14:00", end="16:30", qty="650", waste="8", glue="40", st="cont"),
+        rules=["<b>Every reel on the machine gets a row</b>, liner and flute. &nbsp; Carried-over reel &rarr; still write its number, leave start weight empty."],
+        example=dict(machine="Corrugator 01", op="Wafula", tables=[
+            [dict(jc="0115", reel="1152", kg="866", w="120", st="Finished", **{"as": "L"}),
+             dict(jc="0115", reel="1160", kg="512", w="120", st="Left on", **{"as": "F"}),
+             dict(jc="0112", reel="1149", kg="", w="115", st="Left on", **{"as": "L"})],
+            [dict(jc="0115", start="8:00", end="11:30", sheets="1040", waste="18", st="Done"),
+             dict(jc="0112", start="11:45", end="16:30", sheets="1500", waste="22", st="Continues")],
         ])),
-    "label_log": dict(
-        title="LABEL PRODUCTION LOG", code="LBL-1",
-        machines=["Flexo printing (Propheteer)", "Slitter rewinder"],
-        cols=[
-            ("JOB CARD No.<br><small>last 5 digits</small>", 42, lambda r: jc("JC-LBL-", 5, r.get("jc", ""))),
-            ("CUSTOMER<br><small>short name</small>", 42, lambda r: line(r.get("cust", ""))),
-            ("START<br><small>time</small>", 27, lambda r: time_boxes(r.get("start", ""))),
-            ("END<br><small>time</small>", 27, lambda r: time_boxes(r.get("end", ""))),
-            ("METRES<br>RUN", 34, lambda r: boxes(5, r.get("m", ""))),
-            ("ROLLS<br>DONE", 22, lambda r: boxes(3, r.get("rolls", ""))),
-            ("WASTE<br><small>metres</small>", 22, lambda r: boxes(3, r.get("waste", ""))),
-        ],
-        rules=["<b>Job card No.</b> &rarr; the last 5 digits printed on the job card (JC-LBL-2026-<b>00067</b>). No job card &rarr; leave it empty and write the customer and label in Notes.",
-               "<b>Metres run</b> = good metres from the meter. &nbsp; <b>Rolls done</b> = finished rolls (slitter). &nbsp; <b>Job at end</b> &rarr; Done or Continues."],
-        example=dict(machine="Flexo printing (Propheteer)", op="James", rows=[
-            dict(jc="67", cust="ADDCARE", start="8:15", end="11:40", m="2100", rolls="", waste="40", st="done"),
-            dict(jc="71", cust="BODACHEM", start="12:00", end="16:50", m="1100", rolls="", waste="25", st="cont"),
-        ])),
+    "carton_2_pasting": dict(
+        title="PASTING LOG", code="CTN-P", dept="Carton",
+        machines=["Pasting machine", "Pressing machine"],
+        extra=("Glue used this shift", lambda E: boxes(3, "35" if E else "") + "&nbsp;kg"),
+        tables=[dict(rows=6, rh=17, end=("JOB AT END", JOB), cols=[
+            CARTON_JC,
+            C("PLY<br><small>tick one</small>", 28, lambda r: tick("3", r.get("ply") == "3") + tick("5", r.get("ply") == "5")),
+            T_START, T_END,
+            C("SHEETS IN<br><small>from corrugation</small>", 36, lambda r: boxes(5, r.get("sin", ""))),
+            C("BOARDS OUT<br><small>good</small>", 36, lambda r: boxes(5, r.get("out", ""))),
+            C("REJECTS<br><small>boards</small>", 26, lambda r: boxes(3, r.get("rej", "")))])],
+        rules=["<b>Sheets in</b> = single-face sheets taken from corrugation. &nbsp; <b>Boards out</b> = good pasted boards. &nbsp; <b>Rejects</b> = boards thrown out (bond failure)."],
+        example=dict(machine="Pasting machine", op="Peter", tables=[[
+            dict(jc="0115", ply="3", start="8:00", end="10:40", sin="1040", out="510", rej="10", st="Done"),
+            dict(jc="0102", ply="3", start="11:00", end="15:30", sin="1300", out="640", rej="5", st="Continues")]])),
+    "carton_3_converting": dict(
+        title="CARTON CONVERTING LOG", code="CTN-K", dept="Carton",
+        machines=["Creasing &amp; slitting", "Printing &amp; slotting", "Die cutting", "Stitching", "Gluing", "Bundling"],
+        extra=("Ink / glue used this shift", lambda E: boxes(3, "4" if E else "") + "&nbsp;kg"),
+        tables=[dict(rows=6, rh=17, end=("JOB AT END", JOB), cols=[
+            CARTON_JC, T_START, T_END,
+            C("PIECES IN<br><small>received</small>", 36, lambda r: boxes(5, r.get("pin", ""))),
+            C("GOOD OUT", 36, lambda r: boxes(5, r.get("out", ""))),
+            C("REJECTS", 26, lambda r: boxes(3, r.get("rej", ""))),
+            C("BUNDLES<br><small>bundling only</small>", 26, lambda r: boxes(3, r.get("bun", "")))])],
+        rules=["<b>Pieces in</b> = boards or pieces this machine received. &nbsp; <b>Good out</b> = good pieces passed on. &nbsp; <b>Rejects</b> = pieces thrown out here."],
+        example=dict(machine="Printing &amp; slotting", op="Collins", tables=[[
+            dict(jc="0115", start="8:00", end="10:15", pin="510", out="502", rej="8", st="Done"),
+            dict(jc="0102", start="10:30", end="16:40", pin="1000", out="986", rej="14", st="Continues")]])),
+    "label_1_press": dict(
+        title="LABEL PRESS LOG", code="LBL-P", dept="Labels",
+        machines=["Flexo press (Propheteer)"],
+        extra=None,
+        tables=[dict(rows=6, rh=17, end=("JOB AT END", JOB), cols=[
+            LABEL_JC,
+            C("SUBSTRATE REEL<br><small>batch No. as on its label</small>", 46, lambda r: line(r.get("batch", ""))),
+            C("METER AT START<br><small>metres</small>", 36, lambda r: boxes(5, r.get("m0", ""))),
+            C("METER AT END<br><small>metres</small>", 36, lambda r: boxes(5, r.get("m1", ""))),
+            C("MASTER<br>REELS OUT", 22, lambda r: boxes(2, r.get("mr", ""))),
+            C("WASTE<br><small>metres</small>", 26, lambda r: boxes(3, r.get("waste", ""))),
+            T_START])],
+        rules=["<b>One row per substrate reel.</b> &nbsp; Meter at start / end = the press metre counter when the reel goes on and comes off. &nbsp; Tag every master reel with the job card No."],
+        example=dict(machine="Flexo press (Propheteer)", op="James", tables=[[
+            dict(jc="67", batch="PP-2211", m0="0", m1="2100", mr="2", waste="40", start="8:15", st="Done"),
+            dict(jc="71", batch="TH-0934", m0="2100", m1="3200", mr="1", waste="25", start="12:00", st="Continues")]])),
+    "label_2_rewinding": dict(
+        title="LABEL REWINDING LOG", code="LBL-S", dept="Labels",
+        machines=["Station 1", "Station 2", "Station 3", "Station 4", "Station 5", "Station 6"],
+        extra=None,
+        tables=[dict(rows=6, rh=17, end=("JOB AT END", JOB), cols=[
+            LABEL_JC,
+            C("PASSES", 20, lambda r: boxes(2, r.get("passes", ""))),
+            C("ROLLS<br>PER PASS", 22, lambda r: boxes(2, r.get("rpp", ""))),
+            C("GOOD<br>ROLLS", 26, lambda r: boxes(3, r.get("rolls", ""))),
+            C("LABELS<br>PER ROLL", 36, lambda r: boxes(5, r.get("lpr", ""))),
+            C("WASTE<br><small>metres</small>", 26, lambda r: boxes(3, r.get("waste", ""))),
+            T_START, T_END])],
+        rules=["<b>One row per master reel.</b> &nbsp; Good rolls = passes &times; rolls per pass, less any rolls rejected (write those in Notes)."],
+        example=dict(machine="Station 1", op="Edgar", tables=[[
+            dict(jc="67", passes="12", rpp="4", rolls="48", lpr="1000", waste="15", start="8:30", end="12:10", st="Done")]])),
     "etr_log": dict(
-        title="ETR ROLL PRODUCTION LOG", code="ETR-1",
-        machines=["ETR slitter", "Other:"],
-        cols=[
-            ("CUSTOMER<br><small>short name</small>", 50, lambda r: line(r.get("cust", ""))),
-            ("PAPER<br><small>gsm</small>", 18, lambda r: boxes(2, r.get("gsm", ""))),
-            ("ROLL SIZE <small>mm</small><br><small>width &times; diameter</small>", 38, lambda r: '<span class="digits">%s<b class="colon">&times;</b>%s</span>' % (boxes(2, r.get("w", "")), boxes(3, r.get("d", "")))),
-            ("LENGTH<br><small>metres</small>", 22, lambda r: boxes(3, r.get("len", ""))),
-            ("START<br><small>time</small>", 27, lambda r: time_boxes(r.get("start", ""))),
-            ("END<br><small>time</small>", 27, lambda r: time_boxes(r.get("end", ""))),
-            ("CARTONS<br>PACKED", 22, lambda r: boxes(3, r.get("ctn", ""))),
-            ("ONE CARTON<br><small>kg</small>", 26, lambda r: dec_boxes(2, 2, r.get("kg", ""))),
-        ],
-        rules=["<b>Times</b> are 24-hour: 1 pm = 13:00, 4.30 pm = 16:30. &nbsp; One run per row: a new customer or roll size starts a new row.",
-               "<b>Cartons packed</b> = full cartons. Loose rolls go in Notes. &nbsp; <b>Job at end</b> &rarr; Done or Continues."],
-        example=dict(machine="ETR slitter", op="Raju", rows=[
-            dict(cust="GILANI'S", gsm="70", w="79", d="80", len="45", start="8:00", end="12:40", ctn="9", kg="13.50", st="done"),
-            dict(cust="LABH HARDWARE", gsm="70", w="79", d="80", len="45", start="12:40", end="16:30", ctn="6", kg="13.50", st="cont"),
-        ])),
+        title="ETR ROLL PRODUCTION LOG", code="ETR-1", dept="ETR",
+        machines=["ETR slitter"],
+        extra=None,
+        tables=[dict(rows=6, rh=17, end=("JOB AT END", JOB), cols=[
+            C("CUSTOMER<br><small>short name</small>", 50, lambda r: line(r.get("cust", ""))),
+            C("PAPER<br><small>gsm</small>", 18, lambda r: boxes(2, r.get("gsm", ""))),
+            C("ROLL SIZE <small>mm</small><br><small>width &times; diameter</small>", 38, lambda r: '<span class="digits">%s<b class="colon">&times;</b>%s</span>' % (boxes(2, r.get("w", "")), boxes(3, r.get("d", "")))),
+            C("LENGTH<br><small>metres</small>", 22, lambda r: boxes(3, r.get("len", ""))),
+            T_START, T_END,
+            C("CARTONS<br>PACKED", 22, lambda r: boxes(3, r.get("ctn", ""))),
+            C("ONE CARTON<br><small>kg</small>", 26, lambda r: dec_boxes(2, 2, r.get("kg", "")))])],
+        rules=["<b>Times</b> are 24-hour: 1 pm = 13:00, 4.30 pm = 16:30. &nbsp; One run per row: a new customer or roll size starts a new row. &nbsp; Loose rolls go in Notes."],
+        example=dict(machine="ETR slitter", op="Raju", tables=[[
+            dict(cust="GILANI'S", gsm="70", w="79", d="80", len="45", start="8:00", end="12:40", ctn="9", kg="13.50", st="Done"),
+            dict(cust="LABH HARDWARE", gsm="70", w="79", d="80", len="45", start="12:40", end="16:30", ctn="6", kg="13.50", st="Continues")]])),
 }
+
+
+def table(t, data):
+    head, opts = t["end"]
+    rows = ""
+    for n in range(1, t["rows"] + 1):
+        r = data[n - 1] if n <= len(data) else {}
+        cells = "".join("<td>%s</td>" % c[2](r) for c in t["cols"])
+        end = '<td class="status">%s%s</td>' % (tick(opts[0], r.get("st") == opts[0]), tick(opts[1], r.get("st") == opts[1]))
+        rows += '<tr class="%s" style="height:%smm"><td class="no">%d</td>%s%s</tr>' % ("shade" if n % 2 == 0 else "", t["rh"], n, cells, end)
+    cols = '<col style="width:7mm">' + "".join('<col style="width:%smm">' % c[1] for c in t["cols"]) + '<col style="width:30mm"><col>'
+    heads = '<th class="no"></th>' + "".join("<th>%s</th>" % c[0] for c in t["cols"]) + "<th>%s<br><small>tick one</small></th><th></th>" % head
+    cap = '<div class="tcap">%s</div>' % t["title"] if t.get("title") else ""
+    return '%s<table><colgroup>%s</colgroup><thead><tr>%s</tr></thead><tbody>%s</tbody></table>' % (
+        cap, cols, heads, rows.replace("</tr>", "<td></td></tr>"))
 
 
 def page(f, example=False):
     E = example
     ex = f["example"] if E else {}
-    rows = ""
-    for n in range(1, ROWS + 1):
-        r = ex["rows"][n - 1] if E and n <= len(ex["rows"]) else {}
-        cells = "".join("<td>%s</td>" % c[2](r) for c in f["cols"])
-        rows += '<tr class="%s"><td class="no">%d</td>%s%s</tr>' % ("shade" if n % 2 == 0 else "", n, cells, status(r.get("st", "")))
-    cols = '<col style="width:7mm">' + "".join('<col style="width:%dmm">' % c[1] for c in f["cols"]) + '<col style="width:27mm">'
-    heads = '<th class="no"></th>' + "".join("<th>%s</th>" % c[0] for c in f["cols"]) + "<th>JOB AT END<br><small>tick one</small></th>"
+    tables = "".join(table(t, ex["tables"][i] if E else []) for i, t in enumerate(f["tables"]))
     date = '<span class="digits">%s<b class="colon">/</b>%s<b class="colon">/</b>%s</span>' % (
-        boxes(2, "08" if E else ""), boxes(2, "12" if E else ""), boxes(2, "26" if E else ""))
+        boxes(2, "09" if E else ""), boxes(2, "12" if E else ""), boxes(2, "26" if E else ""))
     mach = "".join(tick(m, E and m == ex["machine"]) for m in f["machines"])
-    if "Other:" in f["machines"]:
-        mach += '<span class="wline short"></span>'
+    extra = '<div class="f ex"><label class="wide">%s</label>%s</div>' % (f["extra"][0], f["extra"][1](E)) if f["extra"] else ""
     stamp = '<div class="example">EXAMPLE</div>' if E else ""
-    rules = "".join("<div>%s</div>" % x for x in f["rules"] + ["One sheet per machine per shift. &nbsp; One digit per box, filled from the right. &nbsp; No ditto marks."])
-    return f'''<section class="page">
+    rules = "".join("<div>%s</div>" % x for x in f["rules"] + [COMMON])
+    return f'''<section class="page{' compact' if f.get('compact') else ''}">
 <i class="fid tl"></i><i class="fid tr"></i><i class="fid bl"></i><i class="fid br"></i>
 {stamp}
-<header><h1>{f["title"]}</h1><span class="sub">Vimit Converters Ltd &nbsp;·&nbsp; one sheet per machine per shift &nbsp;·&nbsp; form {f["code"]}</span></header>
+<header><h1>{f["title"]}</h1><span class="sub">Vimit Converters Ltd &nbsp;·&nbsp; {f["dept"]} &nbsp;·&nbsp; form {f["code"]}</span></header>
 <div class="grid">
  <div class="f"><label>Date</label>{date}</div>
  <div class="f"><label>Shift</label>{tick('Day', E)}{tick('Night')}</div>
  <div class="f"><label>Operator</label><span class="wline op"><em class="hand">{ex.get("op", "")}</em></span></div>
- <div class="f s3"><label>Machine</label>{mach}</div>
+ <div class="f s2"><label>Machine</label>{mach}</div>
+ {extra}
 </div>
-<table><colgroup>{cols}</colgroup>
-<thead><tr>{heads}</tr></thead>
-<tbody>{rows}</tbody></table>
+{tables}
 <div class="rules">{rules}</div>
 <div class="foot">
  <div class="box big"><label>Notes / breakdowns (write the row number)</label></div>
@@ -137,6 +196,8 @@ def page(f, example=False):
 </section>'''
 
 
+for old in [x for x in os.listdir(HERE) if x.endswith((".html", ".png", ".pdf"))]:
+    os.remove(os.path.join(HERE, old))
 css = open(os.path.join(HERE, "base.css")).read() + open(os.path.join(HERE, "extra.css")).read()
 for name, f in FORMS.items():
     html = '<!DOCTYPE html><html><head><meta charset="utf-8"><style>%s</style></head><body>%s%s</body></html>' % (css, page(f), page(f, True))

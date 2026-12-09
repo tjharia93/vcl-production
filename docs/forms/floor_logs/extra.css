@@ -8,3 +8,16 @@
 .pre { font-size: 7.5pt; color: #333; margin-right: 0.8mm; vertical-align: middle; }
 td.status { text-align: left; }
 .dot { font-size: 14pt; padding: 0 0.4mm; align-self: flex-end; line-height: 1; }
+.f.s2 { grid-column: span 2; }
+.f.ex label.wide { width: auto; margin-right: 3mm; }
+.tcap { font-size: 8.5pt; font-weight: bold; letter-spacing: 0.5pt; margin-top: 3mm; padding: 1mm 2mm; background: #000; color: #fff; display: inline-block; }
+.tcap + table { margin-top: 0; }
+.compact i.b { height: 8.5mm; }
+.compact td .tk i { width: 5.5mm; height: 5.5mm; }
+.compact td.status .tk { margin: 0.6mm 0 0.6mm 3mm; }
+.compact tbody tr { height: 12mm; }
+.compact .grid { gap: 1.5mm 0; padding: 2mm 0; }
+.compact .tcap { margin-top: 2mm; }
+.compact th { padding: 1mm 0.5mm; }
+.compact .rules { margin-top: 2mm; }
+td .tk + .tk { margin-left: 3mm; } td.status .tk + .tk { margin-left: 3mm; }
