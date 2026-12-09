@@ -294,6 +294,12 @@ fixtures = [
 		"filters": [["name", "like", "Item-cp\\_%"]],
 	},
 	{
+		# Carton Spec tab on Item (type, size, ply, flute, joint, print, blank, board
+		# layers), shown only for item groups starting "Carton".
+		"dt": "Custom Field",
+		"filters": [["name", "like", "Item-ctn\\_%"]],
+	},
+	{
 		# CPS form behaviour that lives as Client Script records rather than in the
 		# bundled JS. The Board Plan script is deliberately NOT here — it moved into
 		# customer_product_specification.js so it has a single source of truth.
