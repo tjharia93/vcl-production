@@ -287,6 +287,13 @@ fixtures = [
 		],
 	},
 	{
+		# Computer paper Production Spec tab on Item (sets per carton, parts, colour
+		# code, colour/sheet/gsm per part). Filtered by name, not by dt, so this app
+		# never exports or overwrites Item fields owned by other apps.
+		"dt": "Custom Field",
+		"filters": [["name", "like", "Item-cp\\_%"]],
+	},
+	{
 		# CPS form behaviour that lives as Client Script records rather than in the
 		# bundled JS. The Board Plan script is deliberately NOT here — it moved into
 		# customer_product_specification.js so it has a single source of truth.
