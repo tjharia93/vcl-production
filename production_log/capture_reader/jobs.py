@@ -299,3 +299,75 @@ def learn_now(dry_run=1):
 	"""Run the lessons step now (dry run by default: shows what it would add, writes nothing)."""
 	frappe.only_for("System Manager")
 	return learn(dry_run=frappe.utils.cint(dry_run))
+
+
+# ---------------------------------------------------------------- hourly auto-approval
+
+
+def hourly_auto_approve():
+	"""Hourly at :15, in reading hours, when Capture Reader Settings > Auto-approve clean lines is ticked.
+	Approves the readings nobody needs to look at (rules.why_not_auto), signed by the service user, so the
+	10:00 email can list them. Ruling never goes through here."""
+	s = settings()
+	if not is_on(s) or not s.get("auto_approve") or not rules.in_reading_hours(rules.now_eat(), s.reading_from_hour, s.reading_to_hour):
+		return
+	auto_approve(s)
+
+
+def auto_approve(s=None, dry_run=False):
+	from production_log.capture_reader.local_erp import LocalErp
+
+	s = s or settings()
+	erp = LocalErp()
+	today = frappe.utils.nowdate()
+	done, failed = [], []
+	with as_service_user(s):
+		lst = erp.call("capture_reader", action="list", **{"from": frappe.utils.add_days(today, -int(s.get("auto_approve_days") or 14)), "to": today})
+		caps = lst.get("captures") or []
+		machines = [m["name"] for m in lst.get("machines") or []]
+		eb = [r for c in caps for r in c.get("readings") or [] if r.get("status") == "Pending" and r.get("target") in rules.EB_TAB]
+		plans = {}
+		if eb:
+			for x in (erp.call("production_logs", action="plan", rows=[rules.eb_row(r) for r in eb]) or {}).get("results") or []:
+				plans[x.get("row_id")] = x
+		pick = rules.auto_pick(caps, plans, machines)
+		if dry_run:
+			return {"would_approve": [r["name"] for r in pick]}
+		for t in rules.STAGE_ORDER:
+			rows = [r for r in pick if r["target"] == t]
+			if not rows:
+				continue
+			if t in rules.EB_TAB:
+				try:
+					res = erp.call("production_logs", action="post", rows=[rules.eb_row(r) for r in rows], post_good_only=1)
+					marks = []
+					for x in res.get("results") or []:
+						if x.get("ok") and x.get("entries"):
+							marks.append({"name": x["row_id"], "entries": x["entries"]})
+						else:
+							failed.append(x.get("row_id"))
+					if marks:
+						erp.call("capture_reader", action="mark", marks=marks)
+						done += [m["name"] for m in marks]
+				except Exception:
+					frappe.db.rollback()
+					frappe.log_error(title="Capture auto-approve: %s" % t, message=frappe.get_traceback())
+					failed += [r["name"] for r in rows]
+			else:
+				for r in rows:  # one at a time, so one bad line does not hold back the others
+					try:
+						erp.call("capture_reader", action="approve", names=[r["name"]])
+						done.append(r["name"])
+					except Exception:
+						frappe.db.rollback()
+						failed.append(r["name"])
+	if done or failed:
+		note(s, "auto-approved %d line(s)%s" % (len(done), (", %d not approved: %s" % (len(failed), ", ".join(failed[:10]))) if failed else ""))
+	return {"approved": done, "failed": failed}
+
+
+@frappe.whitelist()
+def auto_approve_preview():
+	"""Settings page button: which lines the next run would approve, without approving anything."""
+	frappe.only_for("System Manager")
+	return auto_approve(settings(), dry_run=True)

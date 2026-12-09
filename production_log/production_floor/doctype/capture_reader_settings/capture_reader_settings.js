@@ -14,5 +14,11 @@ frappe.ui.form.on("Capture Reader Settings", {
 				frappe.msgprint("<pre>" + frappe.utils.escape_html(JSON.stringify(r.message, null, 1)) + "</pre>")
 			);
 		});
+		frm.add_custom_button(__("Preview Auto-approval"), () => {
+			frappe.call({ method: "production_log.capture_reader.jobs.auto_approve_preview", freeze: true }).then((r) => {
+				const names = (r.message && r.message.would_approve) || [];
+				frappe.msgprint(names.length ? __("The next run would approve {0} line(s):", [names.length]) + "<br>" + names.join(", ") : __("Nothing to approve right now."));
+			});
+		});
 	},
 });

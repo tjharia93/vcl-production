@@ -1,0 +1,229 @@
+<style>
+  /* Production Logs - /production-v3/production-logs. Hides the website chrome. Look = the FP&A dashboard (output\dashboards-20261110\common.css):
+     dark masthead, KPI cards, panels, mono tables, Calibri, light + dark. Old var names (--line, --bluew, --amberw...) kept as aliases for sheet.js. */
+  header, .navbar, footer, .web-footer, .page-breadcrumbs, .page-header-wrapper { display: none !important; }
+  .page-content-wrapper, .page_content, main, .container, .page-container { padding: 0 !important; margin: 0 !important; max-width: none !important; width: 100% !important; }
+  html, body { background: #F5F6FA !important; overflow-x: hidden; }
+  #ebs { --bg:#F5F6FA; --surface:#fff; --ink:#1C1E2E; --ink2:#4A4E6A; --ink3:#6D7396; --border:#DDE0F0; --grid:#ECEEF7;
+         --shell:#1C1E2E; --shell-ink:#fff; --shell-ink2:#B9BEDD; --blue:#2B3990; --wash:#EDF0FB;
+         --purple:#5C3D9E; --purple-bg:#F0EBFB; --amber:#B35A00; --amber-deep:#7A3D00; --amber-bg:#FFF3E0; --green:#0B6B3A; --green-bg:#E6F4EE;
+         --red:#C0392B; --red-bg:#FADBD8; --hover:#F1F2F7; --draft:#F7F3FE; --shade:rgba(28,30,46,.45);
+         --sans:Calibri, "Segoe UI", Carlito, system-ui, sans-serif; --mono:"Courier New", Courier, monospace;
+         --card:var(--surface); --line:var(--border); --bluew:var(--wash); --amberw:var(--amber-bg); --greenw:var(--green-bg); --redw:var(--red-bg);
+         background: var(--bg); color: var(--ink); font: 15px/1.45 var(--sans); min-height: 100vh; padding-bottom: 90px; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #ebs {
+         --bg:#12131C; --surface:#1C1E2E; --ink:#E8EAF5; --ink2:#B4B9D6; --ink3:#8D93B5; --border:#33374F; --grid:#282B40;
+         --shell:#0B0C13; --blue:#8494EA; --wash:#262A44; --purple:#B79BEA; --purple-bg:#2A2344; --amber:#EBA24F; --amber-deep:#F0B878; --amber-bg:#3A2A14;
+         --green:#4CC38A; --green-bg:#143326; --red:#F08A80; --red-bg:#3D1B1B; --hover:#262A44; --draft:#241F38; --shade:rgba(0,0,0,.6); color-scheme: dark; }
+    :root:not([data-theme="light"]) body, :root:not([data-theme="light"]) html { background: #12131C !important; } }
+  :root[data-theme="dark"] #ebs {
+         --bg:#12131C; --surface:#1C1E2E; --ink:#E8EAF5; --ink2:#B4B9D6; --ink3:#8D93B5; --border:#33374F; --grid:#282B40;
+         --shell:#0B0C13; --blue:#8494EA; --wash:#262A44; --purple:#B79BEA; --purple-bg:#2A2344; --amber:#EBA24F; --amber-deep:#F0B878; --amber-bg:#3A2A14;
+         --green:#4CC38A; --green-bg:#143326; --red:#F08A80; --red-bg:#3D1B1B; --hover:#262A44; --draft:#241F38; --shade:rgba(0,0,0,.6); color-scheme: dark; }
+  #ebs * { box-sizing: border-box; }
+  #ebs .num, #ebs .mono { font-family: var(--mono); }
+  #ebs a:focus-visible, #ebs button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+
+  /* masthead */
+  #ebs .mast { background: var(--shell); color: var(--shell-ink); }
+  #ebs .mast-in, #ebs .wrap { max-width: 1500px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  #ebs .mast-in { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; padding-block: 14px; }
+  #ebs .brand { display: flex; gap: 12px; align-items: center; }
+  #ebs .logo { width: 34px; height: 34px; border-radius: 7px; background: #2B3990; display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 7px; flex: none; }
+  #ebs .logo i { display: block; height: 4px; border-radius: 2px; background: #ED1C24; }
+  #ebs .logo i + i { background: #fff; width: 70%; }
+  #ebs .brand b { display: block; font-size: 11px; letter-spacing: .14em; color: var(--shell-ink2); font-weight: 700; }
+  #ebs .brand h1 { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.1; color: var(--shell-ink); }
+  #ebs .asat { font-family: var(--mono); font-size: 12px; color: var(--shell-ink2); text-align: right; line-height: 1.6; }
+  #ebs .asat strong { color: var(--shell-ink); font-weight: 400; }
+  #ebs .asat a { color: var(--shell-ink2); text-decoration: none; }
+  #ebs .asat a:hover { color: var(--shell-ink); }
+  #ebs .asat .inst { font: 12px var(--mono); color: var(--shell-ink); background: transparent; border: 1px solid var(--shell-ink2); border-radius: 5px; padding: 2px 8px; margin-right: 12px; cursor: pointer; }
+  #ebs .asat .inst:hover { background: rgba(255,255,255,.1); }
+
+  #ebs .wrap { padding-block: 20px 0; }
+  #ebs h1 { font-size: 21px; font-weight: 700; margin: 0; }
+  #ebs .sub { color: var(--ink2); margin: 0 0 14px; font-size: 13px; max-width: 110ch; }
+
+  /* controls */
+  #ebs .controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; margin-bottom: 16px; }
+  #ebs .ctl label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .09em; color: var(--ink3); margin-bottom: 4px; font-weight: 700; }
+  #ebs .ctl input, #ebs .ctl select { height: 34px; border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; background: var(--surface); color: var(--ink); font: 14px var(--mono); }
+  #ebs .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--surface); }
+  #ebs .seg button { height: 32px; border: 0; background: var(--surface); padding: 0 14px; font: inherit; font-size: 14px; color: var(--ink2); cursor: pointer; }
+  #ebs .seg button + button { border-left: 1px solid var(--line); }
+  #ebs .seg button.on { background: var(--wash); color: var(--blue); font-weight: 700; }
+  #ebs .ctl .hint { font-size: 12px; color: var(--ink3); margin-top: 4px; }
+
+  /* tabs = FP&A KPI cards */
+  #ebs .tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+  #ebs .tab { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--border); border-radius: 6px; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px;
+              cursor: pointer; text-align: left; font: inherit; color: var(--ink); min-width: 0; }
+  #ebs .tab:hover { border-color: var(--ink3); }
+  #ebs .tab.a { border-left-color: var(--amber); }
+  #ebs .tab.on { border-color: var(--blue); border-left-color: var(--blue); background: var(--wash); box-shadow: inset 0 0 0 1px var(--blue); }
+  #ebs .tab .l { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--ink3); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ebs .tab.on .l { color: var(--blue); }
+  #ebs .tab .ic { display: inline-grid; place-items: center; flex: none; color: inherit; }
+  #ebs .tab .ic svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #ebs .tab .v { font-size: 28px; font-weight: 300; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ebs .tab .v small { font-size: 13px; color: var(--ink2); font-weight: 400; }
+  #ebs .tab .s { font-size: 13px; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #ebs .tab .warn, #ebs .tab .c .warn { color: var(--amber); font-weight: 700; }
+
+  /* panel */
+  #ebs .card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; min-width: 0; }
+  #ebs .cardhead { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 16px 12px; border-bottom: 1px solid var(--border); }
+  #ebs .cardhead .ttl { font-size: 17px; font-weight: 700; color: var(--blue); }
+  #ebs .cardhead .help { color: var(--ink2); font-size: 13px; }
+  #ebs .cardhead .sp { flex: 1; }
+  #ebs .cardhead input[type=search] { height: 30px; border: 1px solid var(--line); border-radius: 6px; padding: 0 10px; font: inherit; font-size: 14px; width: 180px; background: var(--surface); color: var(--ink); }
+  #ebs .btn { height: 34px; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 0 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  #ebs .btn:hover { background: var(--hover); }
+  #ebs .btn.pri { background: #2B3990; border-color: #2B3990; color: #fff; }
+  #ebs .btn.pri:hover { background: #22307C; }
+  #ebs .btn.sm { height: 28px; padding: 0 10px; font-size: 13px; font-weight: 400; }
+  #ebs .btn:disabled { opacity: .45; cursor: default; }
+
+  /* grid (mono, FP&A table look) */
+  #ebs .gridwrap { overflow: auto; max-height: calc(100vh - 360px); min-height: 260px; }
+  #ebs table.g { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 1000px; font-size: 13.5px; }
+  #ebs table.g th { position: sticky; top: 0; z-index: 2; background: var(--bg); color: var(--ink3); font: 700 11px/1 var(--mono); text-transform: uppercase; letter-spacing: .06em; text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  #ebs table.g th.r, #ebs table.g td.r { text-align: right; }
+  #ebs table.g td { border-bottom: 1px solid var(--grid); padding: 0; height: 32px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #ebs table.g td.rn { color: var(--ink3); font: 11px var(--mono); text-align: right; padding: 0 6px; width: 36px; background: var(--bg); }
+  #ebs table.g tr.posted td { color: var(--ink2); background: var(--surface); padding: 0 7px; font-family: var(--mono); font-size: 13px; }
+  #ebs table.g tr.posted.draft td { background: var(--draft); }
+  #ebs table.g tr.day td { background: var(--bg); color: var(--ink2); font: 700 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; height: 28px; padding: 0 8px; }
+  #ebs table.g tr.pending td { background: var(--surface); }
+  #ebs table.g tr.msub td { background: var(--bg); color: var(--ink3); font: 11px var(--mono); height: 22px; padding: 0 8px; border-bottom: 1px solid var(--border); }
+  #ebs table.g td input, #ebs table.g td select { width: 100%; height: 31px; border: 0; outline: 0; padding: 0 7px; font: 13.5px var(--mono); color: var(--ink); background: transparent; }
+  #ebs table.g td select option { background: var(--surface); color: var(--ink); }
+  #ebs table.g td input:focus { box-shadow: inset 0 0 0 2px var(--blue); background: var(--surface); }
+  #ebs table.g td.bad input { box-shadow: inset 0 0 0 1px var(--red); background: var(--red-bg); }
+  #ebs table.g td.calc { color: var(--ink2); padding: 0 7px; text-align: right; font-family: var(--mono); background: var(--bg); }
+  #ebs table.g td.st { padding: 0 7px; font: 12px/1.25 var(--sans); min-width: 150px; white-space: normal; }
+  #ebs table.g td.x { width: 30px; text-align: center; }
+  #ebs table.g td.x button { border: 0; background: none; color: var(--ink3); cursor: pointer; font-size: 16px; width: 26px; height: 26px; border-radius: 4px; }
+  #ebs table.g td.x button:hover { background: var(--hover); color: var(--ink); }
+
+  #ebs .pill { display: inline-flex; align-items: center; gap: 5px; padding: 1px 8px; border-radius: 99px; font: 11.5px var(--sans); white-space: nowrap; background: var(--purple-bg); color: var(--purple); }
+  #ebs .pill:before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  #ebs .pill.ok { background: var(--green-bg); color: var(--green); }
+  #ebs .pill.warn { background: var(--amber-bg); color: var(--amber-deep); }
+  #ebs .pill.bad { background: var(--red-bg); color: var(--red); }
+  #ebs .pill.info { background: var(--wash); color: var(--blue); }
+  #ebs .pill.draft { background: var(--purple-bg); color: var(--purple); }
+  #ebs .msgs { font-size: 12px; color: var(--ink2); }
+  #ebs .msgs .w { color: var(--amber); }
+  #ebs .msgs .e { color: var(--red); }
+  #ebs a.ent { color: var(--blue); text-decoration: none; font-family: var(--mono); font-size: 12px; }
+  #ebs .foot { display: flex; flex-wrap: wrap; gap: 6px 22px; padding: 10px 16px; border-top: 1px solid var(--border); color: var(--ink2); font-size: 13px; }
+  #ebs .foot b { color: var(--ink); font-family: var(--mono); font-weight: 400; }
+
+  #ebs .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface); border-top: 1px solid var(--border); padding: 10px 20px; display: flex; align-items: center; gap: 12px; z-index: 20; }
+  #ebs .bar .info { flex: 1; color: var(--ink2); font-size: 13px; }
+  #ebs .bar .info b { color: var(--ink); }
+
+  /* banners = FP&A .note callouts */
+  #ebs .banner { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--border); border-left: 4px solid var(--blue); border-radius: 6px; font-size: 14px; display: none; }
+  #ebs .banner.show { display: block; }
+  #ebs .banner.ok { background: var(--green-bg); border-left-color: var(--green); color: var(--green); }
+  #ebs .banner.bad { background: var(--red-bg); border-left-color: var(--red); color: var(--red); }
+  #ebs .banner.info { background: var(--wash); border-left-color: var(--blue); color: var(--blue); }
+  #ebs .banner.warn { background: var(--amber-bg); border-left-color: var(--amber); color: var(--amber-deep); }
+
+  #ebs .modal { position: fixed; inset: 0; background: var(--shade); display: none; align-items: flex-start; justify-content: center; z-index: 50; padding: 40px 16px; overflow: auto; }
+  #ebs .modal.show { display: flex; }
+  #ebs .modal .box { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; width: 100%; max-width: 980px; box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+  #ebs .modal .mh { padding: 16px 20px; border-bottom: 1px solid var(--border); }
+  #ebs .modal .mh h2 { font-size: 17px; margin: 0; color: var(--blue); }
+  #ebs .modal .mb { padding: 12px 20px; max-height: 60vh; overflow: auto; }
+  #ebs .modal .mf { padding: 12px 20px; border-top: 1px solid var(--border); display: flex; gap: 10px; justify-content: flex-end; align-items: center; }
+  #ebs .modal .mf .sp { flex: 1; font-size: 13px; color: var(--ink2); }
+  #ebs table.pv { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  #ebs table.pv th { text-align: left; font: 700 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); background: var(--bg); padding: 8px 6px; border-bottom: 1px solid var(--border); }
+  #ebs table.pv td { padding: 7px 6px; border-bottom: 1px solid var(--grid); vertical-align: top; font-variant-numeric: tabular-nums; }
+  #ebs table.pv tr.auto td { background: var(--amber-bg); }
+  #ebs .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  #ebs .kpi { background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--blue); border-radius: 6px; padding: 8px 12px; min-width: 0; }
+  #ebs .kpi .l { font-size: 11px; letter-spacing: .09em; color: var(--ink3); text-transform: uppercase; font-weight: 700; }
+  #ebs .kpi .v { font-size: 26px; font-weight: 300; line-height: 1.15; }
+  #ebs .empty { padding: 30px; text-align: center; color: var(--ink3); }
+  #ebs .login { max-width: 420px; margin: 80px auto; text-align: center; padding: 0 16px; }
+  #ebs .login .btn { display: inline-flex; align-items: center; text-decoration: none; }
+
+  @media (max-width: 1240px) { #ebs .tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  @media (max-width: 640px) {
+    #ebs .wrap { padding-top: 14px; }
+    #ebs .mast-in { padding-block: 12px; }
+    #ebs .brand h1 { font-size: 19px; }
+    #ebs .asat { text-align: left; }
+    #ebs .tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    #ebs .tab { padding: 8px 10px; }
+    #ebs .tab .v { font-size: 22px; }
+    #ebs .gridwrap { max-height: none; }
+    #ebs .bar { padding: 8px 12px; }
+    #ebs .bar .info { font-size: 12px; }
+    #ebs .cardhead input[type=search] { width: 100%; }
+  }
+</style>
+
+<div id="ebs">
+  <div class="mast"><div class="mast-in">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><i></i><i></i></span>
+      <div><b>VIMIT CONVERTERS LIMITED</b><h1>Production Logs</h1></div>
+    </div>
+    <div class="asat"><strong id="ebs-who"></strong><br><button class="inst" id="ebs-install" type="button" style="display:none">&#8681; Install app</button><a href="/production-v3/scanned" title="Lines read from VCL Capture photos, waiting to be checked" style="margin-right:12px">Scanned sheets</a><a href="/production-v2/exercise-books" title="Production v2: Exercise Books">Production v2 ↗</a></div>
+  </div></div>
+
+  <div class="login" id="ebs-login" style="display:none">
+    <h1>Sign in to enter production</h1>
+    <p class="sub">Use your ERPNext login. You need a Stock, Manufacturing or VCL Production role to post.</p>
+    <a class="btn pri" href="/login?redirect-to=/production-v3/production-logs">Sign in</a>
+  </div>
+
+  <div class="wrap" id="ebs-app" style="display:none">
+    <div class="sub">Type the day's figures like the Excel log: one row per person, per book, per shift. Paste rows straight from Excel. Press <b>Check &amp; post</b> to see exactly what goes into ERPNext before anything is saved.</div>
+
+    <div class="banner" id="ebs-banner"></div>
+
+    <div class="controls">
+      <div class="ctl"><label>New rows: date</label><input type="date" id="ebs-date"></div>
+      <div class="ctl"><label>New rows: shift</label><div class="seg" id="ebs-shift"><button data-v="Day" class="on">Day</button><button data-v="Night">Night</button></div></div>
+      <div class="ctl"><label>Show posted from</label><input type="date" id="ebs-from"></div>
+      <div class="ctl"><label>to</label><input type="date" id="ebs-to"></div>
+      <div class="ctl"><label>&nbsp;</label><div class="seg" id="ebs-quick"><button data-q="today">Today</button><button data-q="yday">Yesterday</button><button data-q="week">7 days</button></div></div>
+      <div class="ctl"><label>&nbsp;</label><button class="btn" id="ebs-refresh" type="button" title="Reload posted rows; keeps your dates, tab, search and unposted rows">&#8635; Refresh</button></div>
+    </div>
+
+    <div class="tabs" id="ebs-tabs"></div>
+
+    <div class="card">
+      <div class="cardhead">
+        <span class="ttl" id="ebs-ttl"></span><span class="help" id="ebs-help"></span>
+        <span class="sp"></span>
+        <div class="seg" id="ebs-only" title="Show only draft or flagged posted rows"><button type="button" data-o="" class="on">All</button><button type="button" data-o="draft">Draft</button><button type="button" data-o="flag">Flagged</button></div>
+        <input type="search" id="ebs-q" placeholder="Filter name, book…">
+        <button class="btn sm pri" id="ebs-rall" type="button" style="display:none">Approve all pending in range</button>
+        <button class="btn sm" id="ebs-addrows">+ 5 rows</button>
+        <button class="btn sm" id="ebs-clear">Clear unposted</button>
+      </div>
+      <div class="gridwrap" id="ebs-gridwrap"></div>
+      <div class="foot" id="ebs-foot"></div>
+    </div>
+  </div>
+
+  <div class="bar" id="ebs-bar" style="display:none">
+    <div class="info" id="ebs-barinfo"></div>
+    <button class="btn" id="ebs-check">Check</button>
+    <button class="btn pri" id="ebs-post">Check &amp; post</button>
+  </div>
+
+  <div class="modal" id="ebs-modal"><div class="box">
+    <div class="mh"><h2 id="ebs-mtitle">Check before posting</h2><div class="sub" id="ebs-msub" style="margin:4px 0 0"></div></div>
+    <div class="mb" id="ebs-mbody"></div>
+    <div class="mf"><span class="sp" id="ebs-mnote"></span><button class="btn" id="ebs-mback">Back to the sheet</button><button class="btn pri" id="ebs-mgo">Post now</button></div>
+  </div></div>
+</div>
