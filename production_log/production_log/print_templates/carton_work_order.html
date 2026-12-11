@@ -283,7 +283,7 @@
         font-weight: 700; 
     }
     /* v2: write-in rows and the stage grid */
-    .wr td { height: 20px; }
+    .wr td { height: 18px; padding-top: 2px !important; padding-bottom: 2px !important; }
     .stage-op { background: #f7f8fc; color: #2B3990; font-weight: 900; border-left: 4px solid #2B3990 !important; vertical-align: middle !important; font-size: 9px; }
     .stage-op small { display: block; font-weight: 400; color: #4B5563; font-size: 7.5px; margin-top: 2px; }
     .hint { font-size: 7.5px; color: #6B7280; padding: 2px 2px 3px; }
@@ -843,7 +843,7 @@
 
         <div class="sec-head">7. Reels Issued to Job</div>
         <div class="hint"><strong>Plan (BOM {{ wo.bom_no }}):</strong>
-            {%- for _b in _boards %} {{ _b.item_code }} {{ "%.1f" % _b.required_qty }} {{ frappe.db.get_value("Item", _b.item_code, "stock_uom") }}{% if not loop.last %} &bull;{% endif %}{% endfor %}.
+            {% for _b in _boards %} {{ _b.item_code }} {{ "%.1f" % _b.required_qty }} {{ frappe.db.get_value("Item", _b.item_code, "stock_uom") }}{% if not loop.last %} &bull;{% endif %}{% endfor %}.
             Write what stores actually issue; a different reel or width is fine.</div>
         <table class="dense-table tight-rows" style="font-size:8.5px;">
             <tr style="background:#eef0fa;">
@@ -909,7 +909,6 @@
             <tr class="wr"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
             {%- endfor %}
         </table>
-        <div class="hint">More than two shifts at one operation: carry on in the spare lines on page 3 or attach a continuation slip.</div>
     </div>
 
     <div class="page-container page-break">
@@ -976,7 +975,7 @@
             <tr class="wr"><td style="text-align:center;"><span class="checkbox-cell"></span></td><td>Manufacture entry: good cartons into Finished Goods, waste as process loss</td><td>Section 11</td><td></td><td></td></tr>
         </table>
 
-        <div class="sec-head alt">Extra Stage Lines</div>
+        <div class="sec-head alt">Extra Stage Lines — when an operation runs more than two shifts</div>
         <table class="dense-table" style="font-size:8.5px;">
             <tr style="background:#eef0fa;">
                 <th style="width:20%;">Operation</th><th style="width:10%;">Date</th><th style="width:9%;">Start</th><th style="width:9%;">Finish</th>
