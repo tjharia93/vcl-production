@@ -112,7 +112,7 @@ after_migrate = "production_log.install.after_migrate"
 # custom fields have not landed yet.
 doctype_js = {
 	"Sales Order": "public/js/sales_order_cps.js",
-	"Item": "public/js/item_cps.js",
+	"Item": ["public/js/item_cps.js", "public/js/item_carton.js"],
 }
 
 # Document Events
@@ -171,6 +171,8 @@ doc_events = {
 			# which kind is refused before anything is derived from it.
 			"production_log.job_card_tracking.so_spec_control.validate_item_config",
 			"production_log.job_card_tracking.so_spec_control.derive_item_control_flag",
+			# Carton Spec tab: blank size is derived from type + dimensions, never typed.
+			"production_log.job_card_tracking.item_carton_blank.set_blank_size",
 		],
 	},
 	"Item Group": {
@@ -307,6 +309,9 @@ fixtures = [
 		"dt": "Client Script",
 		"filters": [["dt", "in", ["Customer Product Specification"]]],
 	},
+	# No Item Client Script fixture: the live "Item - Carton Blank Size" script
+	# (11/12/2026) is a stopgap until this app ships public/js/item_carton.js.
+	# Disable it after the deploy so the form does not run the formula twice.
 ]
 
 # Boot Session

@@ -1,0 +1,55 @@
+import unittest
+
+from production_log.job_card_tracking import item_carton_blank as icb
+
+
+class FakeDoc(dict):
+	def __getattr__(self, k):
+		try:
+			return self[k]
+		except KeyError:
+			raise AttributeError(k)
+
+	def __setattr__(self, k, v):
+		self[k] = v
+
+
+def item(**kw):
+	base = {"item_group": "Cartons", "ctn_carton_type": "2 Flap RSC", "ctn_ply": "3",
+	        "ctn_length_mm": 365, "ctn_width_mm": 365, "ctn_height_mm": 205,
+	        "ctn_blank_length_mm": 0, "ctn_blank_width_mm": 0}
+	base.update(kw)
+	return FakeDoc(base)
+
+
+class BlankSize(unittest.TestCase):
+	def test_two_flap_rsc_pegler(self):
+		# flap (365+6)//2 = 185; 185+205+185 = 575; 2*365+2*365+30 = 1490
+		self.assertEqual(icb.blank_size(item()), (1490, 575))
+
+	def test_one_flap_rsc(self):
+		self.assertEqual(icb.blank_size(item(ctn_carton_type="1 Flap RSC", ctn_length_mm=300,
+		                                     ctn_width_mm=260, ctn_height_mm=152)), (1150, 285))
+
+	def test_tray(self):
+		self.assertEqual(icb.blank_size(item(ctn_carton_type="Tray", ctn_length_mm=315,
+		                                     ctn_width_mm=280, ctn_height_mm=155)), (625, 590))
+
+	def test_die_cut_and_missing_give_zero(self):
+		self.assertEqual(icb.blank_size(item(ctn_carton_type="Die Cut")), (0, 0))
+		self.assertEqual(icb.blank_size(item(ctn_carton_type="")), (0, 0))
+		self.assertEqual(icb.blank_size(item(ctn_height_mm=0)), (0, 0))
+
+	def test_hook_overwrites_typed_values(self):
+		d = item(ctn_blank_length_mm=999, ctn_blank_width_mm=111)
+		icb.set_blank_size(d)
+		self.assertEqual((d.ctn_blank_length_mm, d.ctn_blank_width_mm), (1490, 575))
+
+	def test_hook_ignores_non_carton_items(self):
+		d = item(item_group="Computer Paper", ctn_blank_length_mm=5)
+		icb.set_blank_size(d)
+		self.assertEqual(d.ctn_blank_length_mm, 5)
+
+
+if __name__ == "__main__":
+	unittest.main()
