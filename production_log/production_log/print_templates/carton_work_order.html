@@ -841,6 +841,11 @@
         </table>
 
         <div class="sec-head">6. Material Release — Reels Issued to Job</div>
+        <div style="font-size:7.5px;color:#6B7280;padding:3px 2px;">
+            <strong>Plan only (BOM {{ wo.bom_no }}):</strong>
+            {%- for _ri in wo.required_items %} {{ _ri.item_code }} {{ "%.2f" % _ri.required_qty }} {{ frappe.db.get_value("Item", _ri.item_code, "stock_uom") }}{% if not loop.last %} &bull;{% endif %}{% endfor %}.
+            Write what is actually issued below; stores may issue a different reel or width.
+        </div>
         <table class="dense-table tight-rows" style="font-size:8.5px;">
             <thead>
                 <tr style="background:#eef0fa; color:#2B3990;">
@@ -856,10 +861,7 @@
                 </tr>
             </thead>
             <tbody>
-                {%- for _ri in wo.required_items %}
-                <tr style="background:#F8FAFC;"><td style="font-style:italic;color:#6B7280;">Planned</td><td colspan="2">{{ _ri.item_code }}</td><td>{{ "%.2f" % _ri.required_qty }} {{ frappe.db.get_value("Item", _ri.item_code, "stock_uom") }}</td><td colspan="5" style="font-size:7.5px;color:#6B7280;">from {{ _ri.source_warehouse or "" }} (BOM {{ wo.bom_no }})</td></tr>
-                {%- endfor -%}
-                {%- for _n in range(5) -%}
+                {%- for _n in range(6) -%}
                 <tr style="height:19px;"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
                 {%- endfor -%}
                 <tr style="background:#F9FAFB;">
