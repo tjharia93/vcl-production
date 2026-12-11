@@ -133,7 +133,11 @@ doc_events = {
 		"validate": "production_log.api.workstation_type.validate_stage_position",
 	},
 	"Sales Order": {
-		"validate": "production_log.job_card_tracking.so_spec_control.validate",
+		"validate": [
+			"production_log.job_card_tracking.so_spec_control.validate",
+			# Customer cartons (Item "Made for Customer") sell to that customer only.
+			"production_log.job_card_tracking.item_customer_lock.validate_sales_order",
+		],
 		"on_submit": "production_log.job_card_tracking.so_spec_control.on_submit",
 		"on_cancel": [
 			"production_log.job_card_tracking.so_spec_control.on_cancel",
