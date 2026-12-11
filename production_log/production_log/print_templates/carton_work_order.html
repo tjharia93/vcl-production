@@ -298,7 +298,7 @@
 {%- set _bl = (item.get("ctn_blank_length_mm") or 0) | int -%}
 {%- set _bw = (item.get("ctn_blank_width_mm") or 0) | int -%}
 {%- set _ncol = (item.get("ctn_print_colours") or 0) | int -%}
-{%- set doc = frappe._dict({
+{%- set doc = {
     "name": wo.name,
     "creation": wo.creation,
     "customer_name": (so.customer_name if so else "") ,
@@ -328,7 +328,7 @@
     "board_length_planned_mm": (_bl + 20) if _bl else 0,
     "trim_allowance_width_mm": 10,
     "trim_allowance_length_mm": 10,
-}) -%}
+} -%}
 {# ============================
    CORE JINJA PARAMETERS & FAILSAFE FALLBACKS
    ============================ #}
