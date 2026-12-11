@@ -53,6 +53,9 @@ def after_install():
 	add_release_hold_reasons.execute()
 	from production_log.job_card_tracking import cps_first_order_price
 	cps_first_order_price.after_migrate()
+	# Work Order naming series per department (11/12/2026).
+	from production_log.production_log import work_order_naming
+	work_order_naming.ensure_series_options()
 
 	frappe.msgprint(
 		"Production Log installed. "

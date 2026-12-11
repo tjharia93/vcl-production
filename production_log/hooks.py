@@ -179,6 +179,10 @@ doc_events = {
 			"production_log.job_card_tracking.item_carton_blank.set_blank_size",
 		],
 	},
+	# Work Orders numbered by department: CTN-WO-, CP-WO-, LBL-WO-, ETR-WO-, MBX-WO-.
+	"Work Order": {
+		"before_insert": "production_log.production_log.work_order_naming.set_series",
+	},
 	"Item Group": {
 		"validate": "production_log.job_card_tracking.so_spec_control.validate_item_group_config",
 		"on_update": "production_log.job_card_tracking.so_spec_control.enqueue_group_rederive",
@@ -261,6 +265,9 @@ fixtures = [
 					"Monobox Job Traveller",
 					"Customer Product Spec",
 					"Customer Product Spec (Calculated)",
+					# Standard ERPNext Work Order for cartons (11/12/2026). Source of truth:
+					# production_log/print_templates/carton_work_order.html.
+					"Carton Work Order",
 				]
 			]
 		],
