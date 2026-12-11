@@ -282,6 +282,12 @@
         color: #0e9e5a; 
         font-weight: 700; 
     }
+    /* v2: write-in rows and the stage grid */
+    .wr td { height: 20px; }
+    .stage-op { background: #f7f8fc; color: #2B3990; font-weight: 900; border-left: 4px solid #2B3990 !important; vertical-align: middle !important; font-size: 9px; }
+    .stage-op small { display: block; font-weight: 400; color: #4B5563; font-size: 7.5px; margin-top: 2px; }
+    .hint { font-size: 7.5px; color: #6B7280; padding: 2px 2px 3px; }
+    .wbox { border: 1.5px solid #9CA3AF; height: 30px; margin-top: 3px; }
 </style>
 
 {#- Carton Work Order (standard ERPNext Work Order), Tanuj 11/12/2026.
@@ -294,6 +300,22 @@
 {%- set item = frappe.get_doc("Item", wo.production_item) -%}
 {%- set so = frappe.get_doc("Sales Order", wo.sales_order) if wo.sales_order else None -%}
 {%- set _jcs = frappe.get_all("Job Card", filters={"work_order": wo.name, "docstatus": ["<", 2]}, fields=["name", "operation", "workstation"], order_by="sequence_id asc, creation asc") if wo.docstatus == 1 else [] -%}
+{#- Close-out data the floor needs (v2, Tanuj 11/12/2026): inks named from the
+    Work Order's required items, board weight per carton from the BOM (the same
+    figure costing uses), and the plate count from the Sales Order's Plate Charge line. -#}
+{%- set _inks = [] -%}{%- set _boards = [] -%}
+{%- for _ri in wo.required_items -%}
+    {%- if _ri.item_code.upper().startswith("INK") -%}{%- set _ = _inks.append(_ri) -%}{%- else -%}{%- set _ = _boards.append(_ri) -%}{%- endif -%}
+{%- endfor -%}
+{%- set _bk = namespace(kg=0) -%}
+{%- for _b in _boards -%}{%- set _bk.kg = _bk.kg + (_b.required_qty or 0) -%}{%- endfor -%}
+{%- set _bom_g = ((_bk.kg / wo.qty) * 1000) if wo.qty else 0 -%}
+{%- set _pl = namespace(qty=0) -%}
+{%- if so -%}{%- for _si in so.items -%}{%- if "plate" in (_si.item_code or "").lower() -%}{%- set _pl.qty = _pl.qty + (_si.qty or 0) -%}{%- endif -%}{%- endfor -%}{%- endif -%}
+{%- set _colour_names = [] -%}
+{%- for _i in _inks -%}{%- set _ = _colour_names.append((_i.item_name or _i.item_code).replace("INK-OFS-", "").replace("INK-", "")) -%}{%- endfor -%}
+{%- set _spot_list = [] -%}
+{%- for c in _colour_names -%}{%- set _ = _spot_list.append({"pantone_code": c}) -%}{%- endfor -%}
 {%- set _w = (item.get("ctn_width_mm") or 0) | int -%}
 {%- set _bl = (item.get("ctn_blank_length_mm") or 0) | int -%}
 {%- set _bw = (item.get("ctn_blank_width_mm") or 0) | int -%}
@@ -307,7 +329,7 @@
     "lpo_no": (so.po_no if so else ""),
     "quantity_ordered": wo.qty | int,
     "due_date": wo.expected_delivery_date or (so.delivery_date if so else None),
-    "spot_colours": ([{"pantone_code": _ncol ~ " colour" ~ ("s" if _ncol != 1 else "")}] if _ncol else []),
+    "spot_colours": (_spot_list if _spot_list else ([{"pantone_code": _ncol ~ " colour" ~ ("s" if _ncol != 1 else "")}] if _ncol else [])),
     "product_type": item.get("ctn_carton_type") or "",
     "joint_type": item.get("ctn_joint") or "",
     "print_type": item.get("ctn_print") or "Printed",
@@ -621,12 +643,25 @@
 </svg>
 {%- endmacro -%}
 
+{%- set _due = doc.due_date or doc.get("due_date") -%}
+{%- set _subhdr -%}
+        <table class="sub-header-grid">
+            <tr>
+                <td class="k">Customer</td><td>{{ doc.customer_name or "" }}</td>
+                <td class="k">Order Qty</td><td>{{ doc.quantity_ordered or "0" }} PCS</td>
+                <td class="k">Due</td><td>{{ frappe.utils.formatdate(_due, "dd.mm.yyyy") if _due else "" }}</td>
+            </tr>
+            <tr>
+                <td class="k">Item</td><td colspan="5">{{ doc.specification_name or "N/A" }}</td>
+            </tr>
+        </table>
+{%- endset -%}
     <div class="page-container">
         <table class="header-table">
             <tr>
                 <td>
                     <div class="main-title">Carton Work Order</div>
-                    <div class="small-brand">Vimit Converters Ltd &bull; {{ wo.production_item }}{% if wo.sales_order %} &bull; Sales Order {{ wo.sales_order }}{% endif %} &bull; BOM {{ wo.bom_no }}</div>
+                    <div class="small-brand">Vimit Converters Ltd{% if wo.sales_order %} &bull; Sales Order {{ wo.sales_order }}{% endif %}{% if _due %} &bull; Due {{ frappe.utils.formatdate(_due, "dd.mm.yyyy") }}{% endif %}</div>
                 </td>
                 <td align="right" width="30%">
                     <div class="job-box">
@@ -637,47 +672,41 @@
             </tr>
         </table>
 
-        <div class="sec-head">1. Commercial &amp; Order Details</div>
+        <div class="sec-head">1. Order Details</div>
         <table class="dense-table">
             <tr>
                 <td colspan="3">
                     <span class="lbl">Customer Name</span>
-                    <span class="val">{{ doc.customer_name or doc.get("customer_name") or "INTERNAL / STOCK" }}</span>
-                    <div style="margin-top:8px;border-top:1px dashed #D1D5DB;padding-top:4px;">
-                        <span class="lbl">Product Specification</span>
-                        <span class="val" style="font-size:11px;color:#333;">{{ doc.specification_name or doc.customer_product_spec or doc.job_description or "N/A" }}{% if doc.customer_product_spec and doc.specification_name %} <span style="color:#6B7280;font-weight:400;">({{ doc.customer_product_spec }})</span>{% endif %}</span>
+                    <span class="val">{{ doc.customer_name or "INTERNAL / STOCK" }}</span>
+                    <div style="margin-top:6px;border-top:1px dashed #D1D5DB;padding-top:4px;">
+                        <span class="lbl">Item</span>
+                        <span class="val" style="font-size:11px;color:#333;">{{ doc.specification_name or "N/A" }}</span>
                     </div>
                 </td>
                 <td>
                     <span class="lbl">Order / LPO No.</span>
-                    <span class="val">{{ doc.lpo_no or doc.customer_po_no or doc.get("customer_po_no") or "________________" }}</span>
-                    <div style="margin-top:15px;">
+                    <span class="val">{{ doc.lpo_no or "________________" }}</span>
+                    <div style="margin-top:10px;">
                         <span class="lbl">New / Repeat</span>
-                        <span class="val">{{ doc.repeat or doc.get("repeat") or "NEW" }}</span>
+                        <span class="val">{{ doc.get("repeat") or "NEW" }}</span>
                     </div>
                 </td>
             </tr>
             <tr>
-                <td><span class="lbl">Qty Ordered</span><span class="val" style="font-size:16px;">{{ doc.quantity_ordered or doc.qty or doc.get("quantity_ordered") or "0" }} PCS</span></td>
-                <td><span class="lbl">Due Date</span><span class="val">{{ frappe.utils.formatdate(doc.due_date or doc.get("due_date"), "dd.mm.yyyy") if (doc.due_date or doc.get("due_date")) else "" }}</span></td>
+                <td><span class="lbl">Qty Ordered</span><span class="val" style="font-size:16px;">{{ doc.quantity_ordered or "0" }} PCS</span></td>
+                <td><span class="lbl">Due Date</span><span class="val">{{ frappe.utils.formatdate(_due, "dd.mm.yyyy") if _due else "" }}</span></td>
                 <td>
-                    <span class="lbl">Colours</span>
+                    <span class="lbl">Print Colours</span>
                     <span class="val">
-                        {%- set _spots = doc.spot_colours or doc.get("spot_colours") or [] -%}
-                        {%- set _cmyk = [] -%}
-                        {%- if doc.uses_c or doc.cyan or doc.get("uses_c") %}{% set _ = _cmyk.append("C") %}{% endif -%}
-                        {%- if doc.uses_m or doc.magenta or doc.get("uses_m") %}{% set _ = _cmyk.append("M") %}{% endif -%}
-                        {%- if doc.uses_y or doc.yellow or doc.get("uses_y") %}{% set _ = _cmyk.append("Y") %}{% endif -%}
-                        {%- if doc.uses_k or doc.black or doc.get("uses_k") %}{% set _ = _cmyk.append("K") %}{% endif -%}
                         {%- set _parts = [] -%}
-                        {%- if _cmyk %}{% set _ = _parts.append(_cmyk | join("")) %}{% endif -%}
-                        {%- for s in _spots -%}
-                            {%- set _ = _parts.append(s.pantone_code or s.pantone_name or s.hex_preview or s.color) -%}
-                        {%- endfor -%}
-                        {%- if _parts %}{{ _parts | join(", ") }}{% else %}PLAIN{% endif -%}
+                        {%- for s in (doc.spot_colours or []) -%}{%- set _ = _parts.append(s.pantone_code) -%}{%- endfor -%}
+                        {%- if _is_plain or not _parts %}PLAIN{% else %}{{ _parts | join(", ") }}{% endif -%}
                     </span>
                 </td>
-                <td><span class="lbl">Date Created</span><span class="val">{{ frappe.utils.formatdate(doc.creation, "dd.mm.yyyy") if doc.creation else "" }}</span></td>
+                <td>
+                    <span class="lbl">Plates (on the order)</span>
+                    <span class="val">{% if _pl.qty %}{{ _pl.qty | int }}{% elif _is_plain %}None{% else %}____{% endif %}</span>
+                </td>
             </tr>
         </table>
 
@@ -692,7 +721,7 @@
             </tr>
             <tr>
                 <td colspan="2">
-                    <span class="lbl">Paper Combination / GSM Detail</span>
+                    <span class="lbl">Paper Combination / GSM</span>
                     <span class="val">
                         {%- if ply == "5" -%}
                             {{ gsm1|int }} {{ mat1 }} / {{ gsm2|int }}F / {{ gsm3|int }} {{ mat3 }} / {{ gsm4|int }}F / {{ gsm5|int }}
@@ -711,52 +740,30 @@
             </tr>
         </table>
 
-        <div class="sec-head">3. Board Production &amp; Calculated Weight</div>
+        <div class="sec-head">3. Board Size &amp; Weight</div>
         <table class="dense-table">
             <tr>
-                <td><span class="lbl">Planned Board Size (W × L)</span><div class="board-box">{{ board_w|int }} × {{ board_l|int }}</div></td>
-                <td><span class="lbl">System Calculated Blank</span><div class="board-box" style="background:#F8FAFC;color:#2B3990;">{{ calc_board_w|int }} × {{ calc_board_l|int }}</div></td>
-                <td><span class="lbl">Calc. Unit Weight</span><div class="board-box" style="background:#F8FAFC;color:#2B3990;">{{ "%.2f" % unit_weight }} g</div></td>
+                <td><span class="lbl">Planned Board (W × L, with trim)</span><div class="board-box">{{ board_w|int }} × {{ board_l|int }}</div></td>
+                <td><span class="lbl">Blank (W × L)</span><div class="board-box" style="background:#F8FAFC;color:#2B3990;">{{ calc_board_w|int }} × {{ calc_board_l|int }}</div></td>
+                <td><span class="lbl">{% if _bom_g %}Board per Carton (BOM){% else %}Calc. Unit Weight{% endif %}</span><div class="board-box" style="background:#F8FAFC;color:#2B3990;">{{ "%.0f" % (_bom_g or unit_weight) }} g</div></td>
                 <td><span class="lbl">Actual Board Size</span><div class="board-box" style="border-color:#9CA3AF;color:#6B7280;">____ × ____</div></td>
             </tr>
         </table>
 
         {% if saved_board_w and saved_board_l and (saved_board_w|int != calc_planned_w|int or saved_board_l|int != calc_planned_l|int) %}
             <div class="warning-note">
-                <strong>Check required:</strong> the saved planned board size differs from the size
-                calculated from the carton dimensions.
-                Saved = {{ saved_board_w|int }} × {{ saved_board_l|int }} mm. Calculated = {{ calc_planned_w|int }} × {{ calc_planned_l|int }} mm
-                (blank {{ calc_board_w|int }} × {{ calc_board_l|int }} + {{ (2*trim_w)|int }} / {{ (2*trim_l)|int }} mm trim).
+                <strong>Check required:</strong> planned board {{ saved_board_w|int }} × {{ saved_board_l|int }} mm differs from the
+                calculated {{ calc_planned_w|int }} × {{ calc_planned_l|int }} mm (blank + {{ (2*trim_w)|int }} / {{ (2*trim_l)|int }} mm trim).
             </div>
         {% endif %}
 
-        <div class="sec-head alt">Actual Production Output — Finished Cartons Packed</div>
-        <table class="dense-table">
-            <tr>
-                <td><span class="lbl">Actual Bundles Packed</span><div class="board-box" style="border-color:#9CA3AF;height:38px;padding:5px;margin-top:3px;"></div></td>
-                <td><span class="lbl">Loose Cartons (Sheets)</span><div class="board-box" style="border-color:#9CA3AF;height:38px;padding:5px;margin-top:3px;"></div></td>
-                <td><span class="lbl">Total Cartons Packed</span><div class="board-box" style="border-color:#9CA3AF;height:38px;padding:5px;margin-top:3px;"></div></td>
-                <td><span class="lbl">Packed By / Date</span><div class="board-box" style="border-color:#9CA3AF;height:38px;padding:5px;margin-top:3px;"></div></td>
-            </tr>
-        </table>
-
         {% if ply != "SFK" and product_type != "Die Cut" and L > 0 and W > 0 %}
-            <div class="sec-head sage">4. UPS Forecast — Reel Layout Planning</div>
-            <table class="dense-table">
-                <tr>
-                    <td colspan="3" style="background:#F3F4F6;font-size:9px;">
-                        <b>Reel limit:</b> {{ max_reel|int }} mm &nbsp;|&nbsp;
-                        <b>Trim per edge:</b> {{ trim_w|int }} mm &nbsp;|&nbsp;
-                        <b>Knife gap:</b> {{ knife|int }} mm &nbsp;|&nbsp;
-                        <b>Blank:</b> {{ bw|int }} × {{ bl|int }} mm
-                    </td>
-                </tr>
-            </table>
-            <table class="dense-table">
+            <div class="sec-head sage">4. UPS Forecast — Reel Layout</div>
+            <table class="dense-table tight-rows">
                 <tr>
                     <th width="11%" style="text-align:center;">UPS</th>
-                    <th>Orientation A — {{ bw|int }} mm across reel</th>
-                    <th>Orientation B — {{ bl|int }} mm across reel</th>
+                    <th>A — {{ bw|int }} mm across reel</th>
+                    <th>B — {{ bl|int }} mm across reel</th>
                 </tr>
                 {%- set max_show = ([ns.a_max_n, ns.b_max_n] | max) + 1 -%}
                 {%- for n in range(1, max_show + 1) -%}
@@ -767,31 +774,17 @@
                     {%- set a_opt = a_fits and n == ns.a_max_n and ns.a_max_n >= ns.b_max_n -%}
                     {%- set b_opt = b_fits and n == ns.b_max_n and ns.b_max_n > ns.a_max_n -%}
                     <tr {% if a_opt or b_opt %}style="background:#ECFDF5;"{% endif %}>
-                        <td style="text-align:center;font-weight:900;font-size:11px;">{{ n }}</td>
-                        <td>
-                            {% if a_fits %}<span style="color:#0E9E5A;font-weight:900;">&#10003; {{ a_reel|int }} mm</span>{% else %}<span style="color:#C62828;">&#10007; {{ a_reel|int }} mm (over by {{ (a_reel - max_reel)|int }})</span>{% endif %}
-                            {% if a_opt %}<span style="background:#0E9E5A;color:#fff;padding:1px 6px;border-radius:2px;font-size:8px;margin-left:6px;">OPTIMAL</span>{% endif %}
-                        </td>
-                        <td>
-                            {% if b_fits %}<span style="color:#0E9E5A;font-weight:900;">&#10003; {{ b_reel|int }} mm</span>{% else %}<span style="color:#C62828;">&#10007; {{ b_reel|int }} mm (over by {{ (b_reel - max_reel)|int }})</span>{% endif %}
-                            {% if b_opt %}<span style="background:#0E9E5A;color:#fff;padding:1px 6px;border-radius:2px;font-size:8px;margin-left:6px;">OPTIMAL</span>{% endif %}
-                        </td>
+                        <td style="text-align:center;font-weight:900;">{{ n }}</td>
+                        <td>{% if a_fits %}<span style="color:#0E9E5A;font-weight:900;">&#10003; {{ a_reel|int }} mm</span>{% else %}<span style="color:#C62828;">&#10007; {{ a_reel|int }} mm</span>{% endif %}{% if a_opt %} <b style="color:#0E9E5A;">RECOMMENDED</b>{% endif %}</td>
+                        <td>{% if b_fits %}<span style="color:#0E9E5A;font-weight:900;">&#10003; {{ b_reel|int }} mm</span>{% else %}<span style="color:#C62828;">&#10007; {{ b_reel|int }} mm</span>{% endif %}{% if b_opt %} <b style="color:#0E9E5A;">RECOMMENDED</b>{% endif %}</td>
                     </tr>
                 {%- endfor %}
             </table>
-            <div class="calc-note">
-                {% if ns.a_max_n >= ns.b_max_n and ns.a_max_n > 0 %}
-                    <b>Recommended:</b> {{ ns.a_max_n }}-UP @ Orientation A — reel width <b>{{ ns.a_max_reel|int }} mm</b> ({{ "%.1f"|format((ns.a_max_reel / max_reel) * 100) }}% efficiency).
-                {% elif ns.b_max_n > 0 %}
-                    <b>Recommended:</b> {{ ns.b_max_n }}-UP @ Orientation B — reel width <b>{{ ns.b_max_reel|int }} mm</b> ({{ "%.1f"|format((ns.b_max_reel / max_reel) * 100) }}% efficiency).
-                {% else %}
-                    <b style="color:#C62828;">No layout fits within {{ max_reel|int }} mm. Modify dimensions or raise Max Reel Width.</b>
-                {% endif %}
-            </div>
+            <div class="hint">Reel limit {{ max_reel|int }} mm, trim {{ trim_w|int }} mm per edge. Any reel at least as wide as the recommended width can run it; note the reel actually used on page 2.</div>
         {% endif %}
 
         <div class="sec-head alt">5. Panel &amp; Flap Dimensions</div>
-        <table class="dense-table">
+        <table class="dense-table tight-rows">
             <tr><th width="15%">Type</th><th>Part 1</th><th>Part 2</th><th>Part 3</th><th>Part 4</th><th>Tab</th><th>Total</th></tr>
             <tr>
                 <td style="background:#F9FAFB;font-weight:900;">FLAP / H</td>
@@ -805,9 +798,26 @@
             </tr>
         </table>
 
-        <table width="100%" style="margin-top:3px;">
+        <div class="sec-head">6. Carton Layout</div>
+        {% if ply != "SFK" and product_type != "Die Cut" and L > 0 and W > 0 %}
+        <table style="width:100%;table-layout:fixed;border-collapse:collapse;margin-top:4px;">
             <tr>
-                <td align="center" width="33%"><div class="sig-line"></div><span class="lbl">Sales Rep</span></td>
+                <td style="width:36%;vertical-align:top;padding-right:8px;">
+                    {{ jc_assembled(L|int, W|int, H|int, (product_type == "Tray" or product_type == "1 Flap RSC"),
+                        "Assembled tray" if product_type == "Tray" else ("Assembled — top open" if product_type == "1 Flap RSC" else "Assembled — closed")) }}
+                </td>
+                <td style="vertical-align:top;">
+                    {% if product_type == "Tray" %}{{ jc_flat_tray(L|int, W|int, H|int) }}{% else %}{{ jc_flat_rsc(L|int, W|int, H|int, flap|int, tab_width|int, product_type == "1 Flap RSC", joint_type == "Stitched") }}{% endif %}
+                </td>
+            </tr>
+        </table>
+        {% else %}
+        <div class="hint" style="padding:8px;">Blank layout not available for this job ({{ product_type or "no product type" }}{% if ply == "SFK" %}, SFK ply{% endif %}).</div>
+        {% endif %}
+
+        <table width="100%" style="margin-top:6px;">
+            <tr>
+                <td align="center" width="33%"><div class="sig-line"></div><span class="lbl">Sales</span></td>
                 <td align="center" width="34%"><div class="sig-line"></div><span class="lbl">Management</span></td>
                 <td align="center" width="33%"><div class="sig-line"></div><span class="lbl">Production Manager</span></td>
             </tr>
@@ -818,185 +828,171 @@
         <table class="header-table">
             <tr>
                 <td>
-                    <div class="main-title">Material Release &amp; Carton Layout</div>
-                    <div class="small-brand">Vimit Converters Ltd &bull; Reels Issued and Blank Reference</div>
+                    <div class="main-title">Materials &amp; Production Log</div>
+                    <div class="small-brand">Fill in every shift &bull; this is what goes into ERPNext each day</div>
                 </td>
-                <td align="right" width="24%">
+                <td align="right" width="26%">
                     <div class="job-box">
                         <span class="lbl">Work Order No.</span>
-                        <span class="val" style="font-size:13px;color:#2B3990;white-space:nowrap;">{{ doc.name }}</span>
+                        <span class="val" style="font-size:13px;color:#2B3990;">{{ doc.name }}</span>
                     </div>
                 </td>
             </tr>
         </table>
+        {{ _subhdr }}
 
-        <table class="sub-header-grid">
-            <tr>
-                <td class="k">Customer</td><td>{{ doc.customer_name or doc.get("customer_name") or "" }}</td>
-                <td class="k">Order Qty</td><td>{{ doc.quantity_ordered or doc.qty or doc.get("quantity_ordered") or "0" }} PCS</td>
-            </tr>
-            <tr>
-                <td class="k">Specification</td><td colspan="3">{{ doc.specification_name or doc.customer_product_spec or doc.job_description or "N/A" }}{% if doc.customer_product_spec and doc.specification_name %} ({{ doc.customer_product_spec }}){% endif %}</td>
-            </tr>
-        </table>
-
-        <div class="sec-head">6. Material Release — Reels Issued to Job</div>
-        <div style="font-size:7.5px;color:#6B7280;padding:3px 2px;">
-            <strong>Plan only (BOM {{ wo.bom_no }}):</strong>
-            {%- for _ri in wo.required_items %} {{ _ri.item_code }} {{ "%.2f" % _ri.required_qty }} {{ frappe.db.get_value("Item", _ri.item_code, "stock_uom") }}{% if not loop.last %} &bull;{% endif %}{% endfor %}.
-            Write what is actually issued below; stores may issue a different reel or width.
-        </div>
+        <div class="sec-head">7. Reels Issued to Job</div>
+        <div class="hint"><strong>Plan (BOM {{ wo.bom_no }}):</strong>
+            {%- for _b in _boards %} {{ _b.item_code }} {{ "%.1f" % _b.required_qty }} {{ frappe.db.get_value("Item", _b.item_code, "stock_uom") }}{% if not loop.last %} &bull;{% endif %}{% endfor %}.
+            Write what stores actually issue; a different reel or width is fine.</div>
         <table class="dense-table tight-rows" style="font-size:8.5px;">
-            <thead>
-                <tr style="background:#eef0fa; color:#2B3990;">
-                    <th style="width:14%;">Reel ID / Trace Code</th>
-                    <th style="width:12%;">Material / Grade</th>
-                    <th style="width:7%;">GSM</th>
-                    <th style="width:11%;">Weight Out (kg)</th>
-                    <th style="width:11%;">Returned (kg)</th>
-                    <th style="width:11%;">Date / Time Out</th>
-                    <th style="width:11%;">Store Keeper</th>
-                    <th style="width:12%;">Operator Recd</th>
-                    <th style="width:11%;">Supervisor Auth</th>
-                </tr>
-            </thead>
-            <tbody>
-                {%- for _n in range(6) -%}
-                <tr style="height:19px;"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
-                {%- endfor -%}
-                <tr style="background:#F9FAFB;">
-                    <td colspan="3" style="font-weight:900; text-transform:uppercase; font-size:8px; color:#00395D; vertical-align:middle;">Total Released (kg)</td>
-                    <td></td>
-                    <td></td>
-                    <td colspan="4" style="font-size:7.5px; color:#6B7280; font-style:italic; vertical-align:middle;">Net board consumed = Total Weight Out &minus; Total Returned. Any reel returned to store must be weighed and logged here before the lot is closed.</td>
-                </tr>
-            </tbody>
-        </table>
-
-        {#- Carton layout: two small reference drawings. Replaces the old landscape
-            "Carton Layout" page, which rendered almost blank because wkhtmltopdf
-            ignores named @page rules so the page never turned landscape. -#}
-        <div class="sec-head alt" style="margin-top:10px;">Carton Layout — Assembled and Flat Blank</div>
-        {% if ply != "SFK" and product_type != "Die Cut" and L > 0 and W > 0 %}
-        <table class="figs-table" style="width:100%;table-layout:fixed;border-collapse:collapse;margin-top:6px;">
-            <tr>
-                <td style="width:38%;vertical-align:top;padding-right:10px;">
-                    {{ jc_assembled(L|int, W|int, H|int, (product_type == "Tray" or product_type == "1 Flap RSC"),
-                        "Assembled tray" if product_type == "Tray" else ("Assembled — top open" if product_type == "1 Flap RSC" else "Assembled — closed")) }}
-                </td>
-                <td style="vertical-align:top;">
-                    {% if product_type == "Tray" %}{{ jc_flat_tray(L|int, W|int, H|int) }}{% else %}{{ jc_flat_rsc(L|int, W|int, H|int, flap|int, tab_width|int, product_type == "1 Flap RSC", joint_type == "Stitched") }}{% endif %}
-                </td>
-            </tr>
-        </table>
-        <div style="margin-top:4px;font-size:8px;color:#6B7280;">
-            Reference only — not to scale. Blank {{ calc_board_w|int }} &times; {{ calc_board_l|int }} mm
-            &bull; planned {{ (calc_board_w + 2*trim_w)|int }} &times; {{ (calc_board_l + 2*trim_l)|int }} mm including trim.
-        </div>
-        {% else %}
-        <div style="padding:10px;font-size:9px;color:#6B7280;font-style:italic;">
-            Blank layout not available for this job ({{ product_type or "no product type" }}{% if ply == "SFK" %}, SFK ply{% endif %}).
-        </div>
-        {% endif %}
-    </div>
-
-    <div class="page-container page-break">
-        <table class="header-table">
-            <tr>
-                <td>
-                    <div class="main-title">Production Stages</div>
-                    <div class="small-brand">Vimit Converters Ltd &bull; Stage Timing, Operator and Waste</div>
-                </td>
-                <td align="right" width="25%">
-                    <div class="job-box">
-                        <span class="lbl">Work Order No.</span>
-                        <span class="val" style="font-size:14px;">{{ doc.name }}</span>
-                    </div>
-                </td>
-            </tr>
-        </table>
-        <table class="sub-header-grid">
-            <tr>
-                <td class="k">Customer</td><td>{{ doc.customer_name or doc.get("customer_name") or "" }}</td>
-                <td class="k">Print Type</td><td><strong>{{ print_type | upper }}</strong></td>
-                <td class="k">Order Qty</td><td>{{ doc.quantity_ordered or doc.qty or doc.get("quantity_ordered") or "0" }} PCS</td>
-            </tr>
-            <tr>
-                <td class="k">Specification</td><td colspan="5">{{ doc.specification_name or doc.customer_product_spec or doc.job_description or "N/A" }}{% if doc.customer_product_spec and doc.specification_name %} ({{ doc.customer_product_spec }}){% endif %}</td>
-            </tr>
-        </table>
-
-        {#- Route: one block per Work Order operation, in BOM order, with the Job Card ERPNext made for it. -#}
-{%- set _route = wo.operations | sort(attribute="idx") -%}
-{%- set _rt = namespace(idx=6) -%}
-{%- for _op in _route -%}
-{%- set _rt.idx = _rt.idx + 1 -%}
-{%- set _jc = (_jcs | selectattr("operation", "equalto", _op.operation) | list) -%}
-        <div class="sec-head{% if _op.operation == 'Printing' %} dark{% endif %}" style="margin-top:8px;">
-            <span>{{ _rt.idx }}. {{ _op.operation }}</span>
-            <span style="font-weight:400;font-size:9px;"> &mdash; {{ _op.workstation or "" }}{% if _jc %} &bull; Job Card {{ _jc[0].name }}{% endif %}</span>
-        </div>
-        <table class="dense-table tight-rows" style="font-size:8.5px;margin-bottom:0;">
-            <thead>
-                <tr style="background:#eef0fa;color:#2B3990;">
-                    <th style="width:16%;">Start</th>
-                    <th style="width:16%;">Finish</th>
-                    <th style="width:24%;">Operator's Name</th>
-                    <th style="width:14%;">Qty Done</th>
-                    <th style="width:15%;">Waste (Sheets)</th>
-                    <th style="width:15%;">Waste (Kg)</th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr><td style="height:26px;"></td><td></td><td></td><td></td><td></td><td></td></tr>
-            </tbody>
-        </table>
-{%- endfor %}
-
-        <div class="cont-slip">
-            <strong>Continuation Run Slip SOP:</strong> If work batches at an operation exceed a two-day duration window, attach a matching Continuation Run Slip to this traveler. All slips must be audited by the Planner upon plant lot completion.
-        </div>
-
-    </div>
-
-    <div class="page-container page-break">
-        <table class="header-table">
-            <tr>
-                <td>
-                    <div class="main-title">Quality Control Checkpoints</div>
-                    <div class="small-brand">Vimit Converters Ltd &bull; First-Off &amp; Random Sampling Validation</div>
-                </td>
-                <td align="right" width="25%">
-                    <div class="job-box">
-                        <span class="lbl">Work Order No.</span>
-                        <span class="val" style="font-size:14px;">{{ doc.name }}</span>
-                    </div>
-                </td>
-            </tr>
-        </table>
-        <table class="sub-header-grid">
-            <tr>
-                <td class="k">Customer</td><td>{{ doc.customer_name or doc.get("customer_name") or "" }}</td>
-                <td class="k">Print Type</td><td><strong>{{ print_type | upper }}</strong></td>
-                <td class="k">Order Qty</td><td>{{ doc.quantity_ordered or doc.qty or doc.get("quantity_ordered") or "0" }} PCS</td>
-            </tr>
-        </table>
-
-        <div class="sec-head">{{ 7 + _route | length }}. QC Critical Checkpoints (First-Off &amp; Random Sampling Validation)</div>
-        <table class="dense-table" style="font-size:9px;">
             <tr style="background:#eef0fa;">
-                <th style="width:35%;">Required Checkpoint Inspection Parameters</th>
-                <th style="width:12%; text-align:center;">First-off ✓</th>
-                <th style="width:15%;">Operator Initials</th>
-                <th>Observed Defects / Floor Variance Notes</th>
-                <th style="width:15%;">QA Inspector Sign</th>
+                <th style="width:17%;">Reel ID (VCL-RL-…)</th>
+                <th style="width:9%;">Reel Width (mm)</th>
+                <th style="width:7%;">GSM</th>
+                <th style="width:11%;">Date / Time Out</th>
+                <th style="width:10%;">Weight Out (kg)</th>
+                <th style="width:10%;">Returned (kg)</th>
+                <th style="width:10%;">Used (kg)</th>
+                <th style="width:13%;">Store Keeper</th>
+                <th style="width:13%;">Operator Recd</th>
             </tr>
-            <tr><td>Raw Board Component GSM &amp; Moisture Entry Check</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
-            <tr><td>Print Color Match Alignment (Against Master Pantone Target Specs)</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
-            <tr><td>Crease Depth Boundaries &amp; Joint Squaring Tolerances</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
-            <tr><td>Stitch Wire Matrix / Gluing Line Bond Pull-Strength</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
-            <tr><td>Bundle Pack Counter Integrity &amp; Finished External Boundaries</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
+            {%- for _n in range(5) %}
+            <tr class="wr"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            {%- endfor %}
+            <tr style="background:#F9FAFB;">
+                <td colspan="4" style="font-weight:900;font-size:8px;color:#00395D;">TOTAL BOARD (KG)</td>
+                <td></td><td></td><td></td>
+                <td colspan="2" style="font-size:7px;color:#6B7280;">Weigh every part-used reel before it goes back to store.</td>
+            </tr>
         </table>
+
+        <div class="sec-head alt">8. Ink &amp; Plates Issued</div>
+        <table class="dense-table tight-rows" style="font-size:8.5px;">
+            <tr style="background:#eef0fa;">
+                <th style="width:26%;">Ink / Plate</th>
+                <th style="width:12%;">Plan</th>
+                <th style="width:12%;">Issued</th>
+                <th style="width:12%;">Returned</th>
+                <th style="width:12%;">Used</th>
+                <th style="width:13%;">Store Keeper</th>
+                <th style="width:13%;">Date</th>
+            </tr>
+            {%- for _i in _inks %}
+            <tr class="wr"><td><strong>{{ _i.item_name or _i.item_code }}</strong> <span style="color:#6B7280;">(kg)</span></td><td>{{ "%.2f" % _i.required_qty }} kg</td><td></td><td></td><td></td><td></td><td></td></tr>
+            {%- endfor %}
+            {%- if not _is_plain %}
+            <tr class="wr"><td><strong>Plates</strong> <span style="color:#6B7280;">(pcs, plate ID)</span></td><td>{{ (_pl.qty | int) if _pl.qty else "" }}</td><td></td><td></td><td></td><td></td><td></td></tr>
+            {%- endif %}
+            <tr class="wr"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+        </table>
+
+        <div class="sec-head">9. Stage Log — one line per shift</div>
+        {%- set _route = wo.operations | sort(attribute="idx") -%}
+        <table class="dense-table" style="font-size:8.5px;">
+            <tr style="background:#eef0fa;">
+                <th style="width:20%;">Operation / Job Card</th>
+                <th style="width:10%;">Date</th>
+                <th style="width:9%;">Start</th>
+                <th style="width:9%;">Finish</th>
+                <th style="width:18%;">Operator</th>
+                <th style="width:11%;">Good Qty</th>
+                <th style="width:11%;">Waste (sheets)</th>
+                <th style="width:12%;">Waste (kg)</th>
+            </tr>
+            {%- for _op in _route %}
+            {%- set _jc = (_jcs | selectattr("operation", "equalto", _op.operation) | list) %}
+            <tr class="wr">
+                <td rowspan="2" class="stage-op">{{ loop.index }}. {{ _op.operation }}<small>{{ _op.workstation or "" }}{% if _jc %} &bull; {{ _jc[0].name }}{% endif %}</small></td>
+                <td></td><td></td><td></td><td></td><td></td><td></td><td></td>
+            </tr>
+            <tr class="wr"><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            {%- endfor %}
+        </table>
+        <div class="hint">More than two shifts at one operation: carry on in the spare lines on page 3 or attach a continuation slip.</div>
     </div>
 
+    <div class="page-container page-break">
+        <table class="header-table">
+            <tr>
+                <td>
+                    <div class="main-title">QC, Finished Goods &amp; Close-out</div>
+                    <div class="small-brand">Complete before the Work Order is closed in ERPNext</div>
+                </td>
+                <td align="right" width="26%">
+                    <div class="job-box">
+                        <span class="lbl">Work Order No.</span>
+                        <span class="val" style="font-size:13px;color:#2B3990;">{{ doc.name }}</span>
+                    </div>
+                </td>
+            </tr>
+        </table>
+        {{ _subhdr }}
+
+        <div class="sec-head">10. QC Checkpoints (First-off &amp; Random Sampling)</div>
+        <table class="dense-table tight-rows" style="font-size:9px;">
+            <tr style="background:#eef0fa;">
+                <th style="width:38%;">Checkpoint</th>
+                <th style="width:9%;text-align:center;">OK ✓</th>
+                <th style="width:13%;">Initials</th>
+                <th>Defects / Notes</th>
+                <th style="width:14%;">QA Sign</th>
+            </tr>
+            <tr class="wr"><td>Board GSM, flute and moisture on receipt</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
+            <tr class="wr"><td>Print colour match{% if _colour_names %}: {{ _colour_names | join(", ") }}{% endif %} against approved proof</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
+            <tr class="wr"><td>Print position and registration on the blank</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
+            <tr class="wr"><td>Crease depth, slot position and joint squareness</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
+            <tr class="wr"><td>{% if joint_type == "Stitched" %}Stitch spacing and pull strength{% else %}Glue line bond{% endif %}</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
+            <tr class="wr"><td>Finished size {{ L|int }} × {{ W|int }} × {{ H|int }} mm and bundle count</td><td style="text-align:center;"><span class="checkbox-cell"></span></td><td></td><td></td><td></td></tr>
+        </table>
+
+        <div class="sec-head alt">11. Finished Goods into Stores</div>
+        <table class="dense-table">
+            <tr>
+                <td><span class="lbl">Pieces per Bundle</span><div class="wbox"></div></td>
+                <td><span class="lbl">Bundles</span><div class="wbox"></div></td>
+                <td><span class="lbl">Loose Pieces</span><div class="wbox"></div></td>
+                <td><span class="lbl">Total Good Cartons</span><div class="wbox" style="border-color:#2B3990;border-width:2px;"></div></td>
+                <td><span class="lbl">Total Waste (kg)</span><div class="wbox"></div></td>
+            </tr>
+            <tr>
+                <td colspan="2"><span class="lbl">Packed by / Date</span><div class="wbox"></div></td>
+                <td colspan="3"><span class="lbl">Received into Finished Goods by (Stores) — Name, Sign, Date</span><div class="wbox"></div></td>
+            </tr>
+        </table>
+
+        <div class="sec-head">12. Close-out in ERPNext (office)</div>
+        <table class="dense-table tight-rows" style="font-size:8.5px;">
+            <tr style="background:#eef0fa;">
+                <th style="width:5%;"></th>
+                <th style="width:40%;">Step</th>
+                <th>From</th>
+                <th style="width:13%;">Done by</th>
+                <th style="width:11%;">Date</th>
+            </tr>
+            <tr class="wr"><td style="text-align:center;"><span class="checkbox-cell"></span></td><td>Time logs and good qty on each Job Card</td><td>Section 9, daily</td><td></td><td></td></tr>
+            <tr class="wr"><td style="text-align:center;"><span class="checkbox-cell"></span></td><td>Material Transfer for Manufacture (reels by ID, ink, plates)</td><td>Sections 7 and 8, on issue</td><td></td><td></td></tr>
+            <tr class="wr"><td style="text-align:center;"><span class="checkbox-cell"></span></td><td>Return part-used reels and leftover ink to store</td><td>Returned columns, 7 and 8</td><td></td><td></td></tr>
+            <tr class="wr"><td style="text-align:center;"><span class="checkbox-cell"></span></td><td>Manufacture entry: good cartons into Finished Goods, waste as process loss</td><td>Section 11</td><td></td><td></td></tr>
+        </table>
+
+        <div class="sec-head alt">Extra Stage Lines</div>
+        <table class="dense-table" style="font-size:8.5px;">
+            <tr style="background:#eef0fa;">
+                <th style="width:20%;">Operation</th><th style="width:10%;">Date</th><th style="width:9%;">Start</th><th style="width:9%;">Finish</th>
+                <th style="width:18%;">Operator</th><th style="width:11%;">Good Qty</th><th style="width:11%;">Waste (sheets)</th><th style="width:12%;">Waste (kg)</th>
+            </tr>
+            {%- for _n in range(4) %}
+            <tr class="wr"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+            {%- endfor %}
+        </table>
+
+        <table width="100%" style="margin-top:10px;">
+            <tr>
+                <td align="center" width="33%"><div class="sig-line"></div><span class="lbl">Production Manager</span></td>
+                <td align="center" width="34%"><div class="sig-line"></div><span class="lbl">Stores</span></td>
+                <td align="center" width="33%"><div class="sig-line"></div><span class="lbl">QA</span></td>
+            </tr>
+        </table>
+    </div>
 </div>
