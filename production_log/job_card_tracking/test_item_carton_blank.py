@@ -82,5 +82,32 @@ class OpenTopAuto(unittest.TestCase):
 		self.assertEqual((doc.ctn_blank_length_mm, doc.ctn_blank_width_mm), (1150, 285))
 
 
+
+class CartonWeight(unittest.TestCase):
+	def layers(self, **kw):
+		base = dict(ctn_flute="B", ctn_layer_1_gsm=125, ctn_layer_2_gsm=125, ctn_layer_3_gsm=125)
+		base.update(kw)
+		return base
+
+	def test_pegler_matches_bom(self):
+		# (1490+20) x (575+20) = 0.89845 m2 x 420 g/m2 (125 + 125x1.36 + 125) = 377.3 g; BOM says 0.3774 kg
+		doc = item(**self.layers())
+		self.assertEqual(icb.board_grammage(doc), 420.0)
+		self.assertAlmostEqual(icb.carton_weight_g(doc), 377.3, places=1)
+
+	def test_set_blank_size_fills_weight_per_unit(self):
+		doc = item(**self.layers())
+		icb.set_blank_size(doc)
+		self.assertAlmostEqual(doc.ctn_weight_g, 377.3, places=1)
+		self.assertEqual(doc.weight_uom, "Kg")
+		self.assertAlmostEqual(doc.weight_per_unit, 0.3773, places=4)
+
+	def test_no_layers_no_weight(self):
+		doc = item()
+		icb.set_blank_size(doc)
+		self.assertEqual(doc.ctn_weight_g, 0)
+		self.assertNotIn("weight_per_unit", doc)
+
+
 if __name__ == "__main__":
 	unittest.main()

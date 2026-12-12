@@ -70,6 +70,45 @@ def effective_style(item):
 	return style
 
 
+# Flute take-up (Tanuj 12/12/2026): B = 1.36 is VCL's own figure (the carton BOMs:
+# 125/125/125 B = 420 g/m2); C and E are typical industry factors until measured.
+TAKE_UP = {"B": 1.36, "C": 1.45, "E": 1.25}
+TRIM_PER_EDGE_MM = board.TRIM_PER_EDGE_MM
+
+
+def _gsm(item, n):
+	try:
+		return float(item.get("ctn_layer_%d_gsm" % n) or 0)
+	except (TypeError, ValueError):
+		return 0.0
+
+
+def board_grammage(item):
+	"""g/m2 of the combined board: liners as they are, fluting x take-up."""
+	ply = str(item.get("ctn_ply") or "").strip()
+	k = TAKE_UP.get(str(item.get("ctn_flute") or "").strip().upper(), TAKE_UP["B"])
+	if ply == "SFK":
+		return _gsm(item, 1) + _gsm(item, 2) * k
+	g = _gsm(item, 1) + _gsm(item, 2) * k + _gsm(item, 3)
+	if ply == "5":
+		g += _gsm(item, 4) * k + _gsm(item, 5)
+	return g
+
+
+def carton_weight_g(item, length=None, width=None):
+	"""Board weight of one carton in grams: planned sheet (blank + trim) x grammage.
+
+	The trim is counted because it is board bought for the carton. 0 when there is
+	no blank or no board build-up.
+	"""
+	if length is None or width is None:
+		length, width = blank_size(item)
+	if not length or not width:
+		return 0.0
+	area = (length + 2 * TRIM_PER_EDGE_MM) * (width + 2 * TRIM_PER_EDGE_MM) / 1000000.0
+	return round(area * board_grammage(item), 1)
+
+
 def blank_size(item):
 	"""(blank_length_mm, blank_width_mm) for an Item mapping; (0, 0) when no plan.
 
@@ -99,13 +138,8 @@ def set_blank_size(doc, method=None):
 	if not is_carton_item(doc.get("item_group")):
 		return
 	if (doc.get("ctn_carton_type") or "").strip() == board.STYLE_DIE_CUT:
-		if doc.get("ctn_die"):
-			import frappe
-
-			die = frappe.db.get_value("Flatbed Die", doc.ctn_die, ["blank_length", "blank_width"], as_dict=True)
-			if die and die.blank_length and die.blank_width:
-				doc.ctn_blank_length_mm = die.blank_length
-				doc.ctn_blank_width_mm = die.blank_width
+		_die_blank(doc)
+		_set_weight(doc, doc.get("ctn_blank_length_mm"), doc.get("ctn_blank_width_mm"))
 		return
 	length, width = blank_size(doc)
 	doc.ctn_blank_length_mm = length
@@ -114,3 +148,25 @@ def set_blank_size(doc, method=None):
 		doc.ctn_auto_style = effective_style(doc)
 	else:
 		doc.ctn_auto_style = ""
+	_set_weight(doc, length, width)
+
+
+def _set_weight(doc, length, width):
+	"""Carton weight, and ERPNext's own Weight per Unit (Kg) so delivery notes carry it."""
+	grams = carton_weight_g(doc, int(length or 0), int(width or 0))
+	doc.ctn_weight_g = grams
+	if grams:
+		doc.weight_per_unit = round(grams / 1000.0, 4)
+		doc.weight_uom = "Kg"
+
+
+def _die_blank(doc):
+	"""Die cut: take the blank from the linked Flatbed Die; without one, keep what was typed."""
+	if not doc.get("ctn_die"):
+		return
+	import frappe
+
+	die = frappe.db.get_value("Flatbed Die", doc.ctn_die, ["blank_length", "blank_width"], as_dict=True)
+	if die and die.blank_length and die.blank_width:
+		doc.ctn_blank_length_mm = die.blank_length
+		doc.ctn_blank_width_mm = die.blank_width

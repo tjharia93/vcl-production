@@ -37,6 +37,49 @@
 		H: cint(doc.ctn_height_mm),
 	});
 	const blank = (doc) => rawBlank(effective(doc), doc);
+	// Weight per carton (g) = planned sheet (blank + trim) x board grammage.
+	// Flute take-up: B 1.36 is VCL's (carton BOMs, 125/125/125 B = 420 g/m2); C, E typical.
+	const TAKE_UP = { B: 1.36, C: 1.45, E: 1.25 };
+	const grammage = (doc) => {
+		const g = (n) => flt(doc["ctn_layer_" + n + "_gsm"]);
+		const k = TAKE_UP[(doc.ctn_flute || "").toUpperCase()] || TAKE_UP.B;
+		if (doc.ctn_ply === "SFK") return g(1) + g(2) * k;
+		let t = g(1) + g(2) * k + g(3);
+		if (doc.ctn_ply === "5") t += g(4) * k + g(5);
+		return t;
+	};
+	const weightG = (doc) => {
+		const l = cint(doc.ctn_blank_length_mm), w = cint(doc.ctn_blank_width_mm);
+		if (!l || !w) return 0;
+		return Math.round(((l + 2 * TRIM) * (w + 2 * TRIM) / 1e6) * grammage(doc) * 10) / 10;
+	};
+	const setWeight = (frm) => {
+		const g = weightG(frm.doc);
+		if (flt(frm.doc.ctn_weight_g) !== g) frm.set_value("ctn_weight_g", g);
+		if (g) {
+			const kg = Math.round(g * 10) / 10000;
+			if (flt(frm.doc.weight_per_unit) !== kg) frm.set_value("weight_per_unit", kg);
+			if (frm.doc.weight_uom !== "Kg") frm.set_value("weight_uom", "Kg");
+		}
+		bomCheck(frm);
+	};
+	// Check against the default BOM's board (every non-ink line in Kg), never overwriting it.
+	const bomCheck = (frm) => {
+		const f = frm.fields_dict.ctn_bom_check;
+		if (!f || !f.$wrapper) return;
+		const g = flt(frm.doc.ctn_weight_g);
+		if (!frm.doc.default_bom || !g) return f.$wrapper.html("");
+		frappe.db.get_doc("BOM", frm.doc.default_bom).then((bom) => {
+			const qty = flt(bom.quantity) || 1;
+			const kg = (bom.items || []).filter((r) => !(r.item_code || "").toUpperCase().startsWith("INK") && (r.stock_uom || "").toLowerCase() === "kg")
+				.reduce((a, r) => a + flt(r.stock_qty), 0) / qty;
+			if (!kg) return f.$wrapper.html(`<div class="small text-muted">BOM ${frappe.utils.escape_html(bom.name)} has no board in Kg to compare.</div>`);
+			const bomG = kg * 1000, gap = ((bomG - g) / g) * 100, big = Math.abs(gap) > 10;
+			f.$wrapper.html(`<div class="small" style="padding:6px 8px;border-radius:4px;background:${big ? "#FFF7ED" : "#F0FDF4"};border-left:3px solid ${big ? "#F59E0B" : "#0E9E5A"};">` +
+				`BOM board: <b>${bomG.toFixed(1)} g</b> per carton (${frappe.utils.escape_html(bom.name)}) · ` +
+				(big ? `<b>${gap > 0 ? "+" : ""}${gap.toFixed(0)}% against the calculated weight: check the BOM.</b>` : `within ${Math.abs(gap).toFixed(1)}% of the calculated weight.`) + `</div>`);
+		});
+	};
 
 	// ---- drawing -------------------------------------------------------------
 	const BLUE = "#2B3990", CREASE = "#E8590C", INK = "#1F2937", MUTED = "#6B7280";
@@ -144,7 +187,6 @@
 				body += txt(X(bl) + 6, Y(yy + h / 2) + 4, `${h} ${lbl}`);
 				yy += h;
 			}
-			if (one) body += txt(X(bl / 2), Y(0) - 22, "open end", 'text-anchor="middle" font-style="italic"');
 		}
 		const w = Math.max(X(bl) + 70, 520), h = Y(bw) + 44;
 		const head = dimH(X(0), X(bl), oy - 8, `Blank length ${bl} mm`);
@@ -213,12 +255,13 @@
 	};
 	const update = (frm) => {
 		if (!(frm.doc.item_group || "").includes("Carton")) return;
-		if (frm.doc.ctn_carton_type === "Die Cut") return draw(frm); // typed, or taken from the die
+		if (frm.doc.ctn_carton_type === "Die Cut") { setWeight(frm); return draw(frm); } // typed, or taken from the die
 		const [l, w] = blank(frm.doc);
 		if (cint(frm.doc.ctn_blank_length_mm) !== l) frm.set_value("ctn_blank_length_mm", l);
 		if (cint(frm.doc.ctn_blank_width_mm) !== w) frm.set_value("ctn_blank_width_mm", w);
 		const auto = frm.doc.ctn_carton_type === AUTO ? effective(frm.doc) : "";
 		if ((frm.doc.ctn_auto_style || "") !== auto) frm.set_value("ctn_auto_style", auto);
+		setWeight(frm);
 		draw(frm);
 	};
 	const fromDie = (frm) => {
@@ -232,9 +275,11 @@
 			draw(frm);
 		});
 	};
-	const handlers = { refresh: draw, ctn_die: fromDie, ctn_die_drawing: draw,
-		ctn_blank_length_mm: (frm) => frm.doc.ctn_carton_type === "Die Cut" && draw(frm),
-		ctn_blank_width_mm: (frm) => frm.doc.ctn_carton_type === "Die Cut" && draw(frm) };
+	const dieTyped = (frm) => { if (frm.doc.ctn_carton_type === "Die Cut") { setWeight(frm); draw(frm); } };
+	const handlers = { refresh: (frm) => { draw(frm); bomCheck(frm); }, ctn_die: fromDie, ctn_die_drawing: draw,
+		ctn_blank_length_mm: dieTyped, ctn_blank_width_mm: dieTyped, default_bom: bomCheck };
+	["ctn_flute", "ctn_layer_1_gsm", "ctn_layer_2_gsm", "ctn_layer_3_gsm", "ctn_layer_4_gsm", "ctn_layer_5_gsm"]
+		.forEach((f) => (handlers[f] = (frm) => (frm.doc.item_group || "").includes("Carton") && setWeight(frm)));
 	["ctn_carton_type", "ctn_ply", "ctn_length_mm", "ctn_width_mm", "ctn_height_mm", "item_group"]
 		.forEach((f) => (handlers[f] = update));
 	frappe.ui.form.on("Item", handlers);
