@@ -104,10 +104,55 @@
 			head + side + body + note + `</svg></div>`;
 	};
 
+	// Closed (assembled) carton: oblique view, L across the front, W receding, H up.
+	const assembled = (doc) => {
+		const { t, L, W, H } = dims(doc);
+		const [bl] = blank(doc);
+		if (!bl || H <= 0) return "";
+		const open = t === "Tray" || t === "1 Flap RSC";
+		const DX = 0.5, DY = 0.3;
+		const s = Math.min(230 / (L + W * DX), 190 / (H + W * DY));
+		const l = L * s, h = H * s, dx = W * s * DX, dy = W * s * DY;
+		const ox = 56, oy = 26 + dy;
+		const vw = ox + l + dx + 70, vh = oy + h + 50;
+		const P = (pts) => pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+		const top = [[ox, oy], [ox + l, oy], [ox + l + dx, oy - dy], [ox + dx, oy - dy]];
+		const right = [[ox + l, oy], [ox + l + dx, oy - dy], [ox + l + dx, oy - dy + h], [ox + l, oy + h]];
+		let g = "";
+		if (open) {
+			// inside back wall and the far edge, seen through the open top
+			g += `<polygon points="${P(top)}" fill="#C1C5E1" stroke="${INK}" stroke-width="1"/>`;
+			g += `<polygon points="${P([[ox + dx, oy - dy], [ox + l + dx, oy - dy], [ox + l + dx, oy - dy + Math.min(h, dy * 2)], [ox + dx, oy - dy + Math.min(h, dy * 2)]])}" fill="#AEB4DA" stroke="none"/>`;
+		} else {
+			g += `<polygon points="${P(top)}" fill="#BCC2E5" stroke="${INK}" stroke-width="1.4"/>`;
+			// outer flaps meet along the middle of the top
+			g += `<line x1="${ox + dx / 2}" y1="${oy - dy / 2}" x2="${ox + l + dx / 2}" y2="${oy - dy / 2}" stroke="${INK}" stroke-width="1" stroke-dasharray="4,3"/>`;
+		}
+		g += `<polygon points="${P(right)}" fill="#C9CEEA" stroke="${INK}" stroke-width="1.4"/>`;
+		g += `<rect x="${ox}" y="${oy}" width="${l}" height="${h}" fill="#D1D5ED" stroke="${INK}" stroke-width="1.6"/>`;
+		if (open) g += `<polygon points="${P(top)}" fill="none" stroke="${INK}" stroke-width="1.4"/>`;
+		// dimensions
+		g += dimH(ox, ox + l, oy + h + 18, `L ${L}`);
+		g += dimV(oy, oy + h, ox - 14, `H ${H}`);
+		g += `<line x1="${ox + l + 8}" y1="${oy + h}" x2="${ox + l + dx + 8}" y2="${oy - dy + h}" stroke="${BLUE}" stroke-width="1" marker-start="url(#ca)" marker-end="url(#ca)"/>`;
+		g += `<text x="${ox + l + dx / 2 + 14}" y="${oy + h - dy / 2 + 14}" font-size="12" font-weight="700" fill="${BLUE}">W ${W}</text>`;
+		const cap = t === "Tray" ? "Tray, open top" : t === "1 Flap RSC" ? "Open top (1 flap)" : "Closed";
+		g += `<text x="${(ox + (l + dx) / 2).toFixed(1)}" y="${vh - 8}" text-anchor="middle" font-size="11" fill="${MUTED}">${esc(cap)} · inside ${L} × ${W} × ${H} mm</text>`;
+		return `<svg viewBox="0 0 ${vw.toFixed(0)} ${vh.toFixed(0)}" width="100%" style="max-width:${vw.toFixed(0)}px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:6px;">` +
+			`<defs><marker id="ca" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${BLUE}"/></marker></defs>` + g + `</svg>`;
+	};
+	const both = (doc) => {
+		const closed = assembled(doc);
+		if (!closed) return svg(doc);
+		return `<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;">` +
+			`<div style="flex:1 1 240px;max-width:340px;">${closed}</div>` +
+			`<div style="flex:3 1 360px;min-width:0;">${svg(doc)}</div></div>`;
+	};
+
 	const draw = (frm) => {
 		const f = frm.fields_dict.ctn_blank_drawing;
 		if (!f || !f.$wrapper) return;
-		f.$wrapper.html(svg(frm.doc));
+		f.$wrapper.html(both(frm.doc));
 	};
 	const update = (frm) => {
 		if (!(frm.doc.item_group || "").includes("Carton")) return;
