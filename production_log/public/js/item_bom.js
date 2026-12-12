@@ -52,17 +52,57 @@
 	];
 	const DEFAULT_BOARD = "BROWN TEST LINER-1200-125";
 	const TAKE_UP = { B: 1.36, C: 1.45, E: 1.25 };
+	const TRIM = 10;
+	// Placeholder machine speeds (m/min) until Tanuj gives the real ones.
+	const SPEED = { corrugator: 50, sheeter: 50 };
+	// Reel items are named "<family>-<width mm>-<gsm>", e.g. BROWN TEST LINER-1200-125.
+	const REEL = /^(.*)-(\d{3,4})-(\d{2,3})$/;
+	const reelOf = (code) => {
+		const m = REEL.exec(code || "");
+		return m ? { family: m[1], width: cint(m[2]), gsm: m[3] } : null;
+	};
+	// Every enabled reel width of the same family and GSM: { width: item_code }.
+	const reelWidths = async (code) => {
+		const r = reelOf(code);
+		if (!r) return {};
+		const rows = await frappe.db.get_list("Item", {
+			filters: { name: ["like", `${r.family}-%-${r.gsm}`], disabled: 0 }, fields: ["name"], limit: 200 });
+		const map = {};
+		rows.forEach(({ name }) => {
+			const x = reelOf(name);
+			if (x && x.family === r.family && x.gsm === r.gsm) map[x.width] = name;
+		});
+		return map;
+	};
+	// Reel options (Tanuj 12/12/2026): the planned sheet (blank + trim) runs with its
+	// width across the reel, so ups = reel // sheet width. Board per carton grows with
+	// the reel edge left over; corrugator and sheeter metres per carton fall with the ups.
+	const reelOptions = (widths, acrossMm, alongMm, netKg, speeds) => widths.map((W) => {
+		const ups = Math.floor(W / acrossMm);
+		if (!ups) return null;
+		const used = ups * acrossMm;
+		const metres = alongMm / 1000 / ups;
+		return {
+			W, ups, used,
+			trim: ((W - used) / W) * 100,
+			kg: netKg * (W / used),
+			corr: metres / (flt(speeds.corrugator) || SPEED.corrugator),
+			sheet: metres / (flt(speeds.sheeter) || SPEED.sheeter),
+		};
+	}).filter(Boolean);
 
 	const carton = {
 		applies: (frm) => (frm.doc.item_group || "").includes("Carton"),
 		async dialog(frm) {
 			const d0 = frm.doc;
 			const grams = flt(d0.ctn_weight_g);
-			if (!grams) {
-				frappe.msgprint(__("Fill the Carton Spec tab first (type, size and board) so the carton weight is worked out."));
+			const bl = cint(d0.ctn_blank_length_mm), bw = cint(d0.ctn_blank_width_mm);
+			if (!grams || !bl || !bw) {
+				frappe.msgprint(__("Fill the Carton Spec tab first (type, size and board) so the blank and carton weight are worked out."));
 				frm.scroll_to_field("ctn_carton_type");
 				return;
 			}
+			const across = bw + 2 * TRIM, along = bl + 2 * TRIM, netKg = grams / 1000;
 			// Defaults from the current default BOM, if any: its board item and inks.
 			let oldBoard = DEFAULT_BOARD, oldInks = [];
 			if (d0.default_bom) {
@@ -81,31 +121,67 @@
 				layers.push({ layer: `Layer ${i}${fluting ? " (fluting)" : i === 1 ? " (outside)" : ""}`, gsm, item_code: oldBoard, share: gsm * (fluting ? k : 1) });
 			}
 			const totalShare = layers.reduce((a, l) => a + l.share, 0) || 1;
+
+			// Reel widths on offer: those of the board item's family (all layers start on it).
+			const families = {};
+			for (const code of new Set(layers.map((l) => l.item_code))) families[code] = await reelWidths(code);
+			const widths = Object.keys(families[oldBoard] || {}).map(cint).sort((a, b) => a - b);
+			const speeds = { ...SPEED };
+			let options = reelOptions(widths, across, along, netKg, speeds);
+			const best = () => options.slice().sort((a, b) =>
+				(a.kg - b.kg) || ((a.W === reelOf(oldBoard)?.width ? 0 : 1) - (b.W === reelOf(oldBoard)?.width ? 0 : 1)) || (b.ups - a.ups))[0];
+			let pick = best();
+
+			const boardKg = () => (pick ? pick.kg : netKg);
 			const boardRows = (waste) => layers.map((l) => ({
-				layer: l.layer, gsm: l.gsm, item_code: l.item_code,
-				kg: flt((grams / 1000) * (1 + flt(waste) / 100) * (l.share / totalShare), 5),
+				layer: l.layer, gsm: l.gsm,
+				item_code: (pick && (families[l.item_code] || {})[pick.W]) || l.item_code,
+				kg: flt(boardKg() * (1 + flt(waste) / 100) * (l.share / totalShare), 5),
 			}));
 			const printed = d0.ctn_print === "Printed";
 			const nInk = Math.max(cint(d0.ctn_print_colours), oldInks.length);
 			const inkRows = printed ? Array.from({ length: nInk }, (_, i) => oldInks[i] || { item_code: "", grams: 0.25 }) : [];
+			const routeTime = (op) => (pick && op === "Corrugation" ? flt(pick.corr, 4) : pick && op === "Sheeting" ? flt(pick.sheet, 4) : 0.05);
 			const routeRows = CARTON_ROUTE.filter(([op]) => printed || op !== "Printing")
-				.map(([operation, workstation]) => ({ operation, workstation, time_in_mins: 0.05 }));
+				.map(([operation, workstation]) => ({ operation, workstation, time_in_mins: routeTime(operation) }));
+
+			const optionsHtml = () => {
+				if (!widths.length) return `<div class="small text-muted">${esc(oldBoard)} is not named as a reel (family-width-gsm), so no reel options. Board = carton weight plus waste.</div>`;
+				if (!options.length) return `<div class="small" style="color:#B45309;">The sheet (${across} mm across) is wider than every ${esc(reelOf(oldBoard).family)} reel.</div>`;
+				const low = Math.min(...options.map((o) => o.kg));
+				const rows = options.map((o) => {
+					const on = pick && o.W === pick.W;
+					return `<tr data-reel="${o.W}" style="cursor:pointer;${on ? "font-weight:700;background:#ECFDF5;" : ""}">` +
+						`<td>${on ? "✓ " : ""}${o.W}</td><td>${o.ups}</td><td>${o.used}</td>` +
+						`<td style="${o.trim > 10 ? "color:#B45309;" : ""}">${o.trim.toFixed(1)}%</td>` +
+						`<td>${(o.kg * 1000).toFixed(1)}${Math.abs(o.kg - low) < 1e-9 ? " ★" : ""}</td>` +
+						`<td>${o.corr.toFixed(4)}</td><td>${o.sheet.toFixed(4)}</td></tr>`;
+				}).join("");
+				return `<div class="small text-muted" style="margin-bottom:4px;">Sheet ${across} × ${along} mm (blank ${bw} × ${bl} + ${TRIM} mm trim each edge), width across the reel. ` +
+					`Net carton ${grams} g. ★ = least board. Click a row to use that reel.</div>` +
+					`<div style="overflow-x:auto;"><table class="table table-bordered table-sm" style="font-size:12px;margin:0;">` +
+					`<tr><th>Reel (mm)</th><th>Ups</th><th>Width used</th><th>Reel edge trimmed</th><th>Board g per carton</th>` +
+					`<th>Corrugator min per carton</th><th>Sheeter min per carton</th></tr>${rows}</table></div>`;
+			};
 
 			const d = new frappe.ui.Dialog({
 				title: __("Create BOM: {0}", [d0.item_name || d0.name]),
 				size: "extra-large",
 				fields: [
 					{ fieldtype: "HTML", fieldname: "head", options:
-						`<div class="small text-muted">One BOM for <b>1 carton</b>. Board weight <b>${esc(grams)} g</b> from the Carton Spec tab` +
-						` (${esc(d0.ctn_auto_style || d0.ctn_carton_type)}, blank ${esc(d0.ctn_blank_length_mm)} × ${esc(d0.ctn_blank_width_mm)} mm + trim), split across the layers by their weight.</div>` },
-					{ fieldtype: "Section Break", label: __("1. Board") },
-					{ fieldtype: "Float", fieldname: "waste", label: __("Waste allowance (%)"), default: 0,
-						description: __("Added on top of the board weight."),
-						change: () => {
-							const fresh = boardRows(d.get_value("waste"));
-							(d.fields_dict.board.df.data || []).forEach((r, i) => { if (fresh[i]) r.kg = fresh[i].kg; });
-							d.fields_dict.board.grid.refresh();
-						} },
+						`<div class="small text-muted">One BOM for <b>1 carton</b> (${esc(d0.ctn_auto_style || d0.ctn_carton_type)}). Board comes from the reel you pick below, split across the layers by their weight.</div>` },
+					{ fieldtype: "Section Break", label: __("1. Reel width") },
+					{ fieldtype: "Float", fieldname: "corr_speed", label: __("Corrugator speed (m/min)"), default: SPEED.corrugator,
+						description: __("Placeholder until the real speed is known."), change: () => recalc() },
+					{ fieldtype: "Column Break" },
+					{ fieldtype: "Float", fieldname: "sheet_speed", label: __("Sheeter speed (m/min)"), default: SPEED.sheeter,
+						description: __("Placeholder until the real speed is known."), change: () => recalc() },
+					{ fieldtype: "Section Break" },
+					{ fieldtype: "HTML", fieldname: "reels" },
+					{ fieldtype: "Section Break", label: __("2. Board") },
+					{ fieldtype: "Float", fieldname: "waste", label: __("Extra waste (%)"), default: 0,
+						description: __("Start-up and damage, on top of the reel edge trim above."),
+						change: () => applyPick() },
 					{ fieldtype: "Table", fieldname: "board", label: __("Board by layer"), cannot_add_rows: true, in_place_edit: true,
 						data: boardRows(0), get_data: () => boardRows(0),
 						fields: [
@@ -115,7 +191,7 @@
 							{ fieldtype: "Float", fieldname: "kg", label: __("Kg per carton"), in_list_view: 1, precision: 5, columns: 2 },
 						] },
 					...(printed ? [
-						{ fieldtype: "Section Break", label: __("2. Ink") },
+						{ fieldtype: "Section Break", label: __("3. Ink") },
 						{ fieldtype: "Table", fieldname: "ink", label: __("Ink per colour"), in_place_edit: true, data: inkRows, get_data: () => inkRows,
 							fields: [
 								{ fieldtype: "Link", fieldname: "item_code", label: __("Ink item"), options: "Item", in_list_view: 1, columns: 6,
@@ -123,17 +199,17 @@
 								{ fieldtype: "Float", fieldname: "grams", label: __("Grams per carton"), in_list_view: 1, columns: 3 },
 							] },
 					] : []),
-					{ fieldtype: "Section Break", label: printed ? __("3. Route") : __("2. Route") },
-					{ fieldtype: "Table", fieldname: "route", label: __("Operations in order (delete any this job skips)"), in_place_edit: true,
+					{ fieldtype: "Section Break", label: printed ? __("4. Route") : __("3. Route") },
+					{ fieldtype: "Table", fieldname: "route", label: __("Operations in order (delete any this job skips). Corrugation and Sheeting follow the reel."), in_place_edit: true,
 						data: routeRows, get_data: () => routeRows,
 						fields: [
 							{ fieldtype: "Link", fieldname: "operation", label: __("Operation"), options: "Operation", in_list_view: 1, reqd: 1, columns: 4 },
 							{ fieldtype: "Link", fieldname: "workstation", label: __("Workstation"), options: "Workstation", in_list_view: 1, reqd: 1, columns: 4 },
-							{ fieldtype: "Float", fieldname: "time_in_mins", label: __("Minutes per carton"), in_list_view: 1, columns: 2 },
+							{ fieldtype: "Float", fieldname: "time_in_mins", label: __("Minutes per carton"), in_list_view: 1, precision: 4, columns: 2 },
 						] },
 					{ fieldtype: "Section Break", label: __("Finish") },
 					{ fieldtype: "Check", fieldname: "submit_default", label: __("Submit and make it the default BOM"), default: 0,
-						description: __("Leave unticked to get a draft you can check first. Allow Alternative Item is always ticked.") },
+						description: __("Leave unticked to get a draft you can check first. Allow Alternative Item is always ticked, so the other reel widths can be swapped in on the Work Order.") },
 				],
 				primary_action_label: __("Create BOM"),
 				async primary_action(v) {
@@ -145,6 +221,29 @@
 					d.hide();
 					await createBom(frm, items, route, v.submit_default);
 				},
+			});
+			// Picking a reel sets the board items and kg, and the corrugator and sheeter times.
+			const applyPick = () => {
+				const fresh = boardRows(d.get_value("waste"));
+				(d.fields_dict.board.df.data || []).forEach((r, i) => { if (fresh[i]) { r.kg = fresh[i].kg; r.item_code = fresh[i].item_code; } });
+				d.fields_dict.board.grid.refresh();
+				(d.fields_dict.route.df.data || []).forEach((r) => {
+					if (r.operation === "Corrugation" || r.operation === "Sheeting") r.time_in_mins = routeTime(r.operation);
+				});
+				d.fields_dict.route.grid.refresh();
+				d.fields_dict.reels.$wrapper.html(optionsHtml());
+			};
+			const recalc = () => {
+				speeds.corrugator = d.get_value("corr_speed");
+				speeds.sheeter = d.get_value("sheet_speed");
+				options = reelOptions(widths, across, along, netKg, speeds);
+				if (pick) pick = options.find((o) => o.W === pick.W) || best();
+				applyPick();
+			};
+			d.fields_dict.reels.$wrapper.html(optionsHtml());
+			d.fields_dict.reels.$wrapper.on("click", "tr[data-reel]", function () {
+				pick = options.find((o) => o.W === cint(this.dataset.reel)) || pick;
+				applyPick();
 			});
 			d.show();
 		},

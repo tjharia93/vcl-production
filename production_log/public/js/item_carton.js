@@ -74,10 +74,14 @@
 			const kg = (bom.items || []).filter((r) => !(r.item_code || "").toUpperCase().startsWith("INK") && (r.stock_uom || "").toLowerCase() === "kg")
 				.reduce((a, r) => a + flt(r.stock_qty), 0) / qty;
 			if (!kg) return f.$wrapper.html(`<div class="small text-muted">BOM ${frappe.utils.escape_html(bom.name)} has no board in Kg to compare.</div>`);
-			const bomG = kg * 1000, gap = ((bomG - g) / g) * 100, big = Math.abs(gap) > 10;
+			// The BOM charges the reel width used (edge trim) plus waste, so it sits above
+			// the net carton; amber only when it is below the carton or far above it.
+			const bomG = kg * 1000, gap = ((bomG - g) / g) * 100, big = gap < -2 || gap > 30;
+			const note = gap < -2 ? `${gap.toFixed(0)}%: less board than the carton needs. Check the BOM.`
+				: gap > 30 ? `+${gap.toFixed(0)}% over the net carton: check the reel width and waste.`
+				: `${gap >= 0 ? "+" : ""}${gap.toFixed(1)}% over the net carton (reel edge trim and waste).`;
 			f.$wrapper.html(`<div class="small" style="padding:6px 8px;border-radius:4px;background:${big ? "#FFF7ED" : "#F0FDF4"};border-left:3px solid ${big ? "#F59E0B" : "#0E9E5A"};">` +
-				`BOM board: <b>${bomG.toFixed(1)} g</b> per carton (${frappe.utils.escape_html(bom.name)}) · ` +
-				(big ? `<b>${gap > 0 ? "+" : ""}${gap.toFixed(0)}% against the calculated weight: check the BOM.</b>` : `within ${Math.abs(gap).toFixed(1)}% of the calculated weight.`) + `</div>`);
+				`BOM board: <b>${bomG.toFixed(1)} g</b> per carton (${frappe.utils.escape_html(bom.name)}) · ${big ? `<b>${note}</b>` : note}</div>`);
 		});
 	};
 
