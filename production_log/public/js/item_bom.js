@@ -62,15 +62,16 @@
 		return m ? { family: m[1], width: cint(m[2]), gsm: m[3] } : null;
 	};
 	// Every enabled reel width of the same family and GSM: { width: item_code }.
+	const RATE = {}; // valuation rate per kg of each reel item seen
 	const reelWidths = async (code) => {
 		const r = reelOf(code);
 		if (!r) return {};
 		const rows = await frappe.db.get_list("Item", {
-			filters: { name: ["like", `${r.family}-%-${r.gsm}`], disabled: 0 }, fields: ["name"], limit: 200 });
+			filters: { name: ["like", `${r.family}-%-${r.gsm}`], disabled: 0 }, fields: ["name", "valuation_rate"], limit: 200 });
 		const map = {};
-		rows.forEach(({ name }) => {
+		rows.forEach(({ name, valuation_rate }) => {
 			const x = reelOf(name);
-			if (x && x.family === r.family && x.gsm === r.gsm) map[x.width] = name;
+			if (x && x.family === r.family && x.gsm === r.gsm) { map[x.width] = name; RATE[name] = flt(valuation_rate); }
 		});
 		return map;
 	};
@@ -164,12 +165,14 @@
 						`<td>${on ? "✓ " : ""}${o.W}</td><td>${o.ups}</td><td>${o.used}</td>` +
 						`<td style="${o.trim > 10 ? "color:#B45309;" : ""}">${o.trim.toFixed(1)}%</td>` +
 						`<td>${(o.kg * 1000).toFixed(1)}${Math.abs(o.kg - low) < 1e-9 ? " ★" : ""}</td>` +
+						(() => { const rate = RATE[(families[oldBoard] || {})[o.W]] || 0;
+							return rate ? `<td>${(o.kg * rate).toFixed(2)}</td>` : `<td style="color:#B45309;">no rate: costs 0</td>`; })() +
 						`<td>${o.corr.toFixed(4)}</td><td>${o.sheet.toFixed(4)}</td><td>${o.paste.toFixed(4)}</td></tr>`;
 				}).join("");
 				return `<div class="small text-muted" style="margin-bottom:4px;">Blank ${bw} × ${bl} mm, width across the reel, blanks side by side with ${TRIM} mm trim on each reel edge only; sheet length ${along} mm (${TRIM} mm trim each end). ` +
 					`Net carton ${grams} g. ★ = least board. Click a row to use that reel.</div>` +
 					`<div style="overflow-x:auto;"><table class="table table-bordered table-sm" style="font-size:12px;margin:0;">` +
-					`<tr><th>Reel (mm)</th><th>Ups</th><th>Width used</th><th>Trimmed off (2 edges + left over)</th><th>Board g per carton</th>` +
+					`<tr><th>Reel (mm)</th><th>Ups</th><th>Width used</th><th>Trimmed off (2 edges + left over)</th><th>Board g per carton</th><th>Board cost per carton</th>` +
 					`<th>Corrugator min per carton</th><th>Sheeter min per carton</th><th>Paster min per carton</th></tr>${rows}</table></div>` +
 					(sorted.length > SHOW ? `<a class="small" data-toggle-reels="1" style="cursor:pointer;">${showAll ? "Show the best " + SHOW + " only" : "Show all " + sorted.length + " reel widths"}</a>` : "");
 			};
