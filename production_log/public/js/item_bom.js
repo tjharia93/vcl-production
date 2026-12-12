@@ -54,7 +54,7 @@
 	const TAKE_UP = { B: 1.36, C: 1.45, E: 1.25 };
 	const TRIM = 10;
 	// Placeholder machine speeds (m/min) until Tanuj gives the real ones.
-	const SPEED = { corrugator: 50, sheeter: 50 };
+	const SPEED = { corrugator: 50, sheeter: 50, paster: 50 };
 	// Reel items are named "<family>-<width mm>-<gsm>", e.g. BROWN TEST LINER-1200-125.
 	const REEL = /^(.*)-(\d{3,4})-(\d{2,3})$/;
 	const reelOf = (code) => {
@@ -76,7 +76,7 @@
 	};
 	// Reel options (Tanuj 12/12/2026): the planned sheet (blank + trim) runs with its
 	// width across the reel, so ups = reel // sheet width. Board per carton grows with
-	// the reel edge left over; corrugator and sheeter metres per carton fall with the ups.
+	// the reel edge left over; corrugator, sheeter and paster metres per carton fall with the ups.
 	const reelOptions = (widths, acrossMm, alongMm, netKg, speeds) => widths.map((W) => {
 		const ups = Math.floor(W / acrossMm);
 		if (!ups) return null;
@@ -88,6 +88,7 @@
 			kg: netKg * (W / used),
 			corr: metres / (flt(speeds.corrugator) || SPEED.corrugator),
 			sheet: metres / (flt(speeds.sheeter) || SPEED.sheeter),
+			paste: metres / (flt(speeds.paster) || SPEED.paster),
 		};
 	}).filter(Boolean);
 
@@ -141,7 +142,9 @@
 			const printed = d0.ctn_print === "Printed";
 			const nInk = Math.max(cint(d0.ctn_print_colours), oldInks.length);
 			const inkRows = printed ? Array.from({ length: nInk }, (_, i) => oldInks[i] || { item_code: "", grams: 0.25 }) : [];
-			const routeTime = (op) => (pick && op === "Corrugation" ? flt(pick.corr, 4) : pick && op === "Sheeting" ? flt(pick.sheet, 4) : 0.05);
+			// Corrugation, Sheeting and Pasting run the big sheet, so their time per carton falls with the ups.
+			const SHEET_OPS = { Corrugation: "corr", Sheeting: "sheet", Pasting: "paste" };
+			const routeTime = (op) => (pick && SHEET_OPS[op] ? flt(pick[SHEET_OPS[op]], 4) : 0.05);
 			const routeRows = CARTON_ROUTE.filter(([op]) => printed || op !== "Printing")
 				.map(([operation, workstation]) => ({ operation, workstation, time_in_mins: routeTime(operation) }));
 
@@ -160,13 +163,13 @@
 						`<td>${on ? "✓ " : ""}${o.W}</td><td>${o.ups}</td><td>${o.used}</td>` +
 						`<td style="${o.trim > 10 ? "color:#B45309;" : ""}">${o.trim.toFixed(1)}%</td>` +
 						`<td>${(o.kg * 1000).toFixed(1)}${Math.abs(o.kg - low) < 1e-9 ? " ★" : ""}</td>` +
-						`<td>${o.corr.toFixed(4)}</td><td>${o.sheet.toFixed(4)}</td></tr>`;
+						`<td>${o.corr.toFixed(4)}</td><td>${o.sheet.toFixed(4)}</td><td>${o.paste.toFixed(4)}</td></tr>`;
 				}).join("");
 				return `<div class="small text-muted" style="margin-bottom:4px;">Sheet ${across} × ${along} mm (blank ${bw} × ${bl} + ${TRIM} mm trim each edge), width across the reel. ` +
 					`Net carton ${grams} g. ★ = least board. Click a row to use that reel.</div>` +
 					`<div style="overflow-x:auto;"><table class="table table-bordered table-sm" style="font-size:12px;margin:0;">` +
 					`<tr><th>Reel (mm)</th><th>Ups</th><th>Width used</th><th>Reel edge trimmed</th><th>Board g per carton</th>` +
-					`<th>Corrugator min per carton</th><th>Sheeter min per carton</th></tr>${rows}</table></div>` +
+					`<th>Corrugator min per carton</th><th>Sheeter min per carton</th><th>Paster min per carton</th></tr>${rows}</table></div>` +
 					(sorted.length > SHOW ? `<a class="small" data-toggle-reels="1" style="cursor:pointer;">${showAll ? "Show the best " + SHOW + " only" : "Show all " + sorted.length + " reel widths"}</a>` : "");
 			};
 
@@ -181,6 +184,9 @@
 						description: __("Placeholder until the real speed is known."), change: () => recalc() },
 					{ fieldtype: "Column Break" },
 					{ fieldtype: "Float", fieldname: "sheet_speed", label: __("Sheeter speed (m/min)"), default: SPEED.sheeter,
+						description: __("Placeholder until the real speed is known."), change: () => recalc() },
+					{ fieldtype: "Column Break" },
+					{ fieldtype: "Float", fieldname: "paste_speed", label: __("Paster speed (m/min)"), default: SPEED.paster,
 						description: __("Placeholder until the real speed is known."), change: () => recalc() },
 					{ fieldtype: "Section Break" },
 					{ fieldtype: "HTML", fieldname: "reels" },
@@ -206,7 +212,7 @@
 							] },
 					] : []),
 					{ fieldtype: "Section Break", label: printed ? __("4. Route") : __("3. Route") },
-					{ fieldtype: "Table", fieldname: "route", label: __("Operations in order (delete any this job skips). Corrugation and Sheeting follow the reel."), in_place_edit: true,
+					{ fieldtype: "Table", fieldname: "route", label: __("Operations in order (delete any this job skips). Corrugation, Sheeting and Pasting follow the reel."), in_place_edit: true,
 						data: routeRows, get_data: () => routeRows,
 						fields: [
 							{ fieldtype: "Link", fieldname: "operation", label: __("Operation"), options: "Operation", in_list_view: 1, reqd: 1, columns: 4 },
@@ -234,7 +240,7 @@
 				(d.fields_dict.board.df.data || []).forEach((r, i) => { if (fresh[i]) { r.kg = fresh[i].kg; r.item_code = fresh[i].item_code; } });
 				d.fields_dict.board.grid.refresh();
 				(d.fields_dict.route.df.data || []).forEach((r) => {
-					if (r.operation === "Corrugation" || r.operation === "Sheeting") r.time_in_mins = routeTime(r.operation);
+					if (SHEET_OPS[r.operation]) r.time_in_mins = routeTime(r.operation);
 				});
 				d.fields_dict.route.grid.refresh();
 				d.fields_dict.reels.$wrapper.html(optionsHtml());
@@ -242,6 +248,7 @@
 			const recalc = () => {
 				speeds.corrugator = d.get_value("corr_speed");
 				speeds.sheeter = d.get_value("sheet_speed");
+				speeds.paster = d.get_value("paste_speed");
 				options = reelOptions(widths, across, along, netKg, speeds);
 				if (pick) pick = options.find((o) => o.W === pick.W) || best();
 				applyPick();
