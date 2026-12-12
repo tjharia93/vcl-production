@@ -40,8 +40,21 @@ def blank_size(item):
 
 
 def set_blank_size(doc, method=None):
-	"""Item validate: overwrite the blank size with the derived one."""
+	"""Item validate: overwrite the blank size with the derived one.
+
+	Die cut (Tanuj 12/12/2026): there is no formula, so the blank comes from the
+	linked Flatbed Die when there is one, and otherwise stays as typed.
+	"""
 	if not is_carton_item(doc.get("item_group")):
+		return
+	if (doc.get("ctn_carton_type") or "").strip() == board.STYLE_DIE_CUT:
+		if doc.get("ctn_die"):
+			import frappe
+
+			die = frappe.db.get_value("Flatbed Die", doc.ctn_die, ["blank_length", "blank_width"], as_dict=True)
+			if die and die.blank_length and die.blank_width:
+				doc.ctn_blank_length_mm = die.blank_length
+				doc.ctn_blank_width_mm = die.blank_width
 		return
 	length, width = blank_size(doc)
 	doc.ctn_blank_length_mm = length

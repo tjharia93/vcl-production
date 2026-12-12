@@ -736,7 +736,7 @@
                 </td>
                 <td><span class="lbl">Flute Type</span><span class="val">{{ flute_type or "N/A" }}</span></td>
                 <td><span class="lbl">Joint Type</span><span class="val">{{ joint_type or "N/A" }}</span></td>
-                <td><span class="lbl">Product Type</span><span class="val">{{ product_type or "N/A" }}</span></td>
+                <td><span class="lbl">Product Type</span><span class="val">{{ product_type or "N/A" }}</span>{% if product_type == "Die Cut" %}<div style="font-size:9px;margin-top:2px;"><b>Die:</b> {% if item.get("ctn_die") %}{{ item.get("ctn_die") }}{% if frappe.db.get_value("Flatbed Die", item.get("ctn_die"), "die_number") %} (No. {{ frappe.db.get_value("Flatbed Die", item.get("ctn_die"), "die_number") }}){% endif %}{% else %}________{% endif %}</div>{% endif %}</td>
             </tr>
         </table>
 

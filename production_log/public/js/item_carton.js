@@ -41,9 +41,33 @@
 		`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${BLUE}" stroke-width="1" marker-start="url(#ca)" marker-end="url(#ca)"/>` +
 		`<text x="${x - 6}" y="${(y1 + y2) / 2}" text-anchor="middle" font-size="12" font-weight="700" fill="${BLUE}" transform="rotate(-90 ${x - 6} ${(y1 + y2) / 2})">${esc(label)}</text>`;
 
+	// Die cut: no formula. Show the attached die design, the die and the blank typed or taken from it.
+	const dieCut = (doc) => {
+		const url = doc.ctn_die_drawing || "";
+		const bl = cint(doc.ctn_blank_length_mm), bw = cint(doc.ctn_blank_width_mm);
+		const facts = [
+			doc.ctn_die ? `Die ${esc(doc.ctn_die)}` : "No die linked",
+			bl && bw ? `blank ${bl} × ${bw} mm` : "blank size not entered",
+		].join(" · ");
+		let body;
+		if (!url) {
+			body = `<div class="text-muted small" style="padding:18px;">Attach the die design (PDF or image) in Die Drawing to see it here.</div>`;
+		} else if (/\.(png|jpe?g|gif|webp|svg)$/i.test(url)) {
+			body = `<a href="${encodeURI(url)}" target="_blank"><img src="${encodeURI(url)}" style="max-width:100%;max-height:420px;display:block;margin:auto;"></a>`;
+		} else if (/\.pdf$/i.test(url)) {
+			body = `<iframe src="${encodeURI(url)}#view=FitH" style="width:100%;height:440px;border:0;"></iframe>` +
+				`<div class="small"><a href="${encodeURI(url)}" target="_blank">Open the die drawing</a></div>`;
+		} else {
+			body = `<div class="small" style="padding:12px;"><a href="${encodeURI(url)}" target="_blank">Open the die drawing</a></div>`;
+		}
+		return `<div style="border:1px solid #E5E7EB;border-radius:6px;background:#FAFAFA;padding:8px;margin:4px 0 8px;">` +
+			`<div style="font-weight:700;color:${BLUE};margin-bottom:6px;">Die cut · ${facts}</div>${body}</div>`;
+	};
+
 	const svg = (doc) => {
 		const { t, L, W, H } = dims(doc);
 		const [bl, bw] = blank(doc);
+		if (t === "Die Cut") return dieCut(doc);
 		if (!bl || !bw) {
 			const why = t === "Die Cut" ? "Die cut: no standard blank, follow the die drawing."
 				: doc.ctn_ply === "SFK" ? "SFK: single-face board, no blank."
@@ -162,12 +186,26 @@
 	};
 	const update = (frm) => {
 		if (!(frm.doc.item_group || "").includes("Carton")) return;
+		if (frm.doc.ctn_carton_type === "Die Cut") return draw(frm); // typed, or taken from the die
 		const [l, w] = blank(frm.doc);
 		if (cint(frm.doc.ctn_blank_length_mm) !== l) frm.set_value("ctn_blank_length_mm", l);
 		if (cint(frm.doc.ctn_blank_width_mm) !== w) frm.set_value("ctn_blank_width_mm", w);
 		draw(frm);
 	};
-	const handlers = { refresh: draw };
+	const fromDie = (frm) => {
+		if (!frm.doc.ctn_die) return draw(frm);
+		frappe.db.get_value("Flatbed Die", frm.doc.ctn_die, ["blank_length", "blank_width"]).then((r) => {
+			const d = (r && r.message) || {};
+			if (cint(d.blank_length) && cint(d.blank_width)) {
+				frm.set_value("ctn_blank_length_mm", cint(d.blank_length));
+				frm.set_value("ctn_blank_width_mm", cint(d.blank_width));
+			}
+			draw(frm);
+		});
+	};
+	const handlers = { refresh: draw, ctn_die: fromDie, ctn_die_drawing: draw,
+		ctn_blank_length_mm: (frm) => frm.doc.ctn_carton_type === "Die Cut" && draw(frm),
+		ctn_blank_width_mm: (frm) => frm.doc.ctn_carton_type === "Die Cut" && draw(frm) };
 	["ctn_carton_type", "ctn_ply", "ctn_length_mm", "ctn_width_mm", "ctn_height_mm", "item_group"]
 		.forEach((f) => (handlers[f] = update));
 	frappe.ui.form.on("Item", handlers);

@@ -51,5 +51,13 @@ class BlankSize(unittest.TestCase):
 		self.assertEqual(d.ctn_blank_length_mm, 5)
 
 
+
+class DieCutKeepsTypedBlank(unittest.TestCase):
+	def test_die_cut_without_die_keeps_typed_values(self):
+		doc = item(ctn_carton_type="Die Cut", ctn_blank_length_mm=580, ctn_blank_width_mm=430)
+		icb.set_blank_size(doc)
+		self.assertEqual((doc.ctn_blank_length_mm, doc.ctn_blank_width_mm), (580, 430))
+
+
 if __name__ == "__main__":
 	unittest.main()
