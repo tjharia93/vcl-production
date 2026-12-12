@@ -35,12 +35,17 @@
 		if (submitDefault) {
 			saved = (await frappe.call({ method: "frappe.client.submit", args: { doc: saved }, freeze: true })).message;
 			await frappe.call({ method: "frappe.client.set_value", args: { doctype: "BOM", name: saved.name, fieldname: "is_default", value: 1 } });
-			// One BOM per item (Tanuj 12/12/2026): other reel widths are Item Alternatives,
-			// so older BOMs are deactivated, except one an open Work Order still runs on.
+			// One BOM per item and kind (Tanuj 12/12/2026): other reel widths are Item
+			// Alternatives, so older BOMs are deactivated, except one an open Work Order
+			// still runs on. An item made both plain and printed keeps one of each: only
+			// older BOMs of the same kind (with or without a Printing operation) go.
+			const printedBom = (b) => (b.operations || []).some((o) => o.operation === "Printing");
+			const isPrinted = printedBom(saved);
 			const older = await frappe.db.get_list("BOM", {
 				filters: { item: frm.doc.name, docstatus: 1, is_active: 1, name: ["!=", saved.name] }, fields: ["name"], limit: 50 });
 			const kept = [];
 			for (const { name } of older) {
+				if (printedBom(await frappe.db.get_doc("BOM", name)) !== isPrinted) continue;
 				const open = await frappe.db.get_list("Work Order", {
 					filters: { bom_no: name, docstatus: ["<", 2], status: ["not in", ["Completed", "Stopped", "Closed", "Cancelled"]] }, fields: ["name"], limit: 1 });
 				if (open.length) { kept.push(`${name} (${open[0].name})`); continue; }
