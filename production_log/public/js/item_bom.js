@@ -35,8 +35,20 @@
 		if (submitDefault) {
 			saved = (await frappe.call({ method: "frappe.client.submit", args: { doc: saved }, freeze: true })).message;
 			await frappe.call({ method: "frappe.client.set_value", args: { doctype: "BOM", name: saved.name, fieldname: "is_default", value: 1 } });
+			// One BOM per item (Tanuj 12/12/2026): other reel widths are Item Alternatives,
+			// so older BOMs are deactivated, except one an open Work Order still runs on.
+			const older = await frappe.db.get_list("BOM", {
+				filters: { item: frm.doc.name, docstatus: 1, is_active: 1, name: ["!=", saved.name] }, fields: ["name"], limit: 50 });
+			const kept = [];
+			for (const { name } of older) {
+				const open = await frappe.db.get_list("Work Order", {
+					filters: { bom_no: name, docstatus: ["<", 2], status: ["not in", ["Completed", "Stopped", "Closed", "Cancelled"]] }, fields: ["name"], limit: 1 });
+				if (open.length) { kept.push(`${name} (${open[0].name})`); continue; }
+				await frappe.call({ method: "frappe.client.set_value", args: { doctype: "BOM", name, fieldname: "is_active", value: 0 } });
+			}
+			if (kept.length) frappe.msgprint(__("Kept active until their Work Orders finish: {0}", [kept.join(", ")]));
 		}
-		frappe.show_alert({ message: __("BOM {0} {1}", [saved.name, submitDefault ? "submitted and set as default" : "saved as draft"]), indicator: "green" });
+		frappe.show_alert({ message: __("BOM {0} {1}", [saved.name, submitDefault ? "submitted and set as default; older BOMs deactivated" : "saved as draft"]), indicator: "green" });
 		frappe.set_route("Form", "BOM", saved.name);
 	};
 
@@ -225,7 +237,7 @@
 						] },
 					{ fieldtype: "Section Break", label: __("Finish") },
 					{ fieldtype: "Check", fieldname: "submit_default", label: __("Submit and make it the default BOM"), default: 0,
-						description: __("Leave unticked to get a draft you can check first. Allow Alternative Item is always ticked, so the other reel widths can be swapped in on the Work Order.") },
+						description: __("Replaces this item's other BOMs (deactivated, unless an open Work Order uses one). Leave unticked to get a draft you can check first. Allow Alternative Item is always ticked, so the other reel widths can be swapped in on the Work Order.") },
 				],
 				primary_action_label: __("Create BOM"),
 				async primary_action(v) {
