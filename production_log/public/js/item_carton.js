@@ -95,10 +95,10 @@
 			}
 			if (one) body += txt(X(bl / 2), Y(0) - 22, "open end", 'text-anchor="middle" font-style="italic"');
 		}
-		const w = X(bl) + 70, h = Y(bw) + 44;
+		const w = Math.max(X(bl) + 70, 520), h = Y(bw) + 44;
 		const head = dimH(X(0), X(bl), oy - 8, `Blank length ${bl} mm`);
 		const side = dimV(Y(0), Y(bw), ox - 14, `Blank width ${bw} mm`);
-		const note = `<text x="${ox}" y="${h - 8}" font-size="10" fill="${MUTED}">Inside ${L} × ${W} × ${H} mm · ${esc(t)} · not to scale for cutting · orange dashes = creases</text>`;
+		const note = `<text x="${ox}" y="${h - 8}" font-size="10" fill="${MUTED}">Inside ${L} × ${W} × ${H} mm · ${esc(t)} · orange dashes = creases</text>`;
 		return `<div style="overflow-x:auto;margin:4px 0 8px;"><svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:6px;">` +
 			`<defs><marker id="ca" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${BLUE}"/></marker></defs>` +
 			head + side + body + note + `</svg></div>`;
