@@ -145,11 +145,16 @@
 			const routeRows = CARTON_ROUTE.filter(([op]) => printed || op !== "Printing")
 				.map(([operation, workstation]) => ({ operation, workstation, time_in_mins: routeTime(operation) }));
 
+			const SHOW = 4;
+			let showAll = false;
 			const optionsHtml = () => {
 				if (!widths.length) return `<div class="small text-muted">${esc(oldBoard)} is not named as a reel (family-width-gsm), so no reel options. Board = carton weight plus waste.</div>`;
 				if (!options.length) return `<div class="small" style="color:#B45309;">The sheet (${across} mm across) is wider than every ${esc(reelOf(oldBoard).family)} reel.</div>`;
 				const low = Math.min(...options.map((o) => o.kg));
-				const rows = options.map((o) => {
+				// Least board first; the best few show, the rest behind "show all".
+				const sorted = options.slice().sort((a, b) => (a.kg - b.kg) || (b.ups - a.ups) || (a.W - b.W));
+				const shown = showAll ? sorted : sorted.filter((o, i) => i < SHOW || (pick && o.W === pick.W));
+				const rows = shown.map((o) => {
 					const on = pick && o.W === pick.W;
 					return `<tr data-reel="${o.W}" style="cursor:pointer;${on ? "font-weight:700;background:#ECFDF5;" : ""}">` +
 						`<td>${on ? "✓ " : ""}${o.W}</td><td>${o.ups}</td><td>${o.used}</td>` +
@@ -161,7 +166,8 @@
 					`Net carton ${grams} g. ★ = least board. Click a row to use that reel.</div>` +
 					`<div style="overflow-x:auto;"><table class="table table-bordered table-sm" style="font-size:12px;margin:0;">` +
 					`<tr><th>Reel (mm)</th><th>Ups</th><th>Width used</th><th>Reel edge trimmed</th><th>Board g per carton</th>` +
-					`<th>Corrugator min per carton</th><th>Sheeter min per carton</th></tr>${rows}</table></div>`;
+					`<th>Corrugator min per carton</th><th>Sheeter min per carton</th></tr>${rows}</table></div>` +
+					(sorted.length > SHOW ? `<a class="small" data-toggle-reels="1" style="cursor:pointer;">${showAll ? "Show the best " + SHOW + " only" : "Show all " + sorted.length + " reel widths"}</a>` : "");
 			};
 
 			const d = new frappe.ui.Dialog({
@@ -244,6 +250,10 @@
 			d.fields_dict.reels.$wrapper.on("click", "tr[data-reel]", function () {
 				pick = options.find((o) => o.W === cint(this.dataset.reel)) || pick;
 				applyPick();
+			});
+			d.fields_dict.reels.$wrapper.on("click", "a[data-toggle-reels]", () => {
+				showAll = !showAll;
+				d.fields_dict.reels.$wrapper.html(optionsHtml());
 			});
 			d.show();
 		},
