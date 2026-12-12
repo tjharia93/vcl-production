@@ -59,5 +59,28 @@ class DieCutKeepsTypedBlank(unittest.TestCase):
 		self.assertEqual((doc.ctn_blank_length_mm, doc.ctn_blank_width_mm), (580, 430))
 
 
+
+class OpenTopAuto(unittest.TestCase):
+	def test_cp_bottom_picks_one_flap(self):
+		# tray 624x584 = 0.3644 m2; 1 flap 1170x305 = 0.3569 m2 -> 1 flap, ~2.1% less
+		it = item(ctn_carton_type="Open Top (auto)", ctn_length_mm=300, ctn_width_mm=260, ctn_height_mm=152)
+		c = icb.open_top_choice(it)
+		self.assertEqual(c["style"], "1 Flap RSC")
+		self.assertAlmostEqual(c["saving_pct"], 2.1, places=1)
+		self.assertEqual(icb.blank_size(it), (1150, 285))
+
+	def test_shallow_box_picks_tray(self):
+		# 400x300x50: tray 520x420 vs 1 flap 1430x203 -> tray smaller
+		it = item(ctn_carton_type="Open Top (auto)", ctn_length_mm=400, ctn_width_mm=300, ctn_height_mm=50)
+		self.assertEqual(icb.effective_style(it), "Tray")
+		self.assertEqual(icb.blank_size(it), (500, 400))
+
+	def test_set_blank_size_records_choice(self):
+		doc = item(ctn_carton_type="Open Top (auto)", ctn_length_mm=300, ctn_width_mm=260, ctn_height_mm=152)
+		icb.set_blank_size(doc)
+		self.assertEqual(doc.ctn_auto_style, "1 Flap RSC")
+		self.assertEqual((doc.ctn_blank_length_mm, doc.ctn_blank_width_mm), (1150, 285))
+
+
 if __name__ == "__main__":
 	unittest.main()

@@ -5,15 +5,9 @@
 // uses the same board plan as the Customer Product Specification
 // (cps_carton_board.py): flap = (W + 6) // 2, joint tab 30 mm, tray = L+2H x W+2H.
 (() => {
-	const TAB = 30;
-	const dims = (doc) => ({
-		t: doc.ctn_carton_type || "",
-		L: cint(doc.ctn_length_mm),
-		W: cint(doc.ctn_width_mm),
-		H: cint(doc.ctn_height_mm),
-	});
-	const blank = (doc) => {
-		const { t, L, W, H } = dims(doc);
+	const TAB = 30, TRIM = 10, MAX_REEL = 1500, AUTO = "Open Top (auto)";
+	const rawBlank = (t, doc) => {
+		const L = cint(doc.ctn_length_mm), W = cint(doc.ctn_width_mm), H = cint(doc.ctn_height_mm);
 		if (!t || t === "Die Cut" || doc.ctn_ply === "SFK" || L <= 0 || W <= 0) return [0, 0];
 		if (t === "Tray") return [L + 2 * H, W + 2 * H];
 		if (H <= 0) return [0, 0];
@@ -21,6 +15,28 @@
 		const length = 2 * L + 2 * W + TAB;
 		return t === "1 Flap RSC" ? [length, H + flap] : [length, flap + H + flap];
 	};
+	// Open Top (auto), Tanuj 12/12/2026: tray or 1 flap, whichever takes less board
+	// (planned sheet = blank + trim). Must fit the reel; a tie goes to the tray.
+	const openTop = (doc) => {
+		const options = ["Tray", "1 Flap RSC"].map((style) => {
+			const [l, w] = rawBlank(style, doc);
+			const area = ((l + 2 * TRIM) * (w + 2 * TRIM)) / 1e6;
+			return { style, l, w, area, fits: l > 0 && Math.min(l, w) + 2 * TRIM <= MAX_REEL };
+		}).filter((o) => o.l > 0);
+		const usable = options.filter((o) => o.fits);
+		if (!usable.length) return { style: "", options, saving: 0 };
+		const best = usable.reduce((a, b) => (b.area < a.area ? b : a));
+		const worst = Math.max(...usable.map((o) => o.area));
+		return { style: best.style, options, saving: worst ? Math.round(((worst - best.area) / worst) * 1000) / 10 : 0 };
+	};
+	const effective = (doc) => (doc.ctn_carton_type === AUTO ? openTop(doc).style : doc.ctn_carton_type || "");
+	const dims = (doc) => ({
+		t: effective(doc),
+		L: cint(doc.ctn_length_mm),
+		W: cint(doc.ctn_width_mm),
+		H: cint(doc.ctn_height_mm),
+	});
+	const blank = (doc) => rawBlank(effective(doc), doc);
 
 	// ---- drawing -------------------------------------------------------------
 	const BLUE = "#2B3990", CREASE = "#E8590C", INK = "#1F2937", MUTED = "#6B7280";
@@ -40,6 +56,16 @@
 	const dimV = (y1, y2, x, label) =>
 		`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${BLUE}" stroke-width="1" marker-start="url(#ca)" marker-end="url(#ca)"/>` +
 		`<text x="${x - 6}" y="${(y1 + y2) / 2}" text-anchor="middle" font-size="12" font-weight="700" fill="${BLUE}" transform="rotate(-90 ${x - 6} ${(y1 + y2) / 2})">${esc(label)}</text>`;
+
+	const autoSummary = (doc) => {
+		const c = openTop(doc);
+		if (!c.options.length) return "";
+		const rows = c.options.map((o) =>
+			`<tr${o.style === c.style ? ' style="font-weight:700;background:#ECFDF5;"' : ""}><td>${o.style === c.style ? "✓ " : ""}${esc(o.style)}</td>` +
+			`<td>${o.l} × ${o.w}</td><td>${o.area.toFixed(3)} m²</td><td>${o.fits ? "" : "too wide for the reel"}</td></tr>`).join("");
+		return `<div class="small" style="margin:0 0 8px;"><b>Open Top (auto):</b> ${c.style ? `cut as <b>${esc(c.style)}</b>, ${c.saving}% less board than the other style` : "neither style fits the reel"}.` +
+			`<table class="table table-bordered table-sm" style="max-width:520px;margin-top:4px;font-size:11px;"><tr><th>Style</th><th>Blank (mm)</th><th>Board with trim</th><th></th></tr>${rows}</table></div>`;
+	};
 
 	// Die cut: no formula. Show the attached die design, the die and the blank typed or taken from it.
 	const dieCut = (doc) => {
@@ -68,6 +94,7 @@
 		const { t, L, W, H } = dims(doc);
 		const [bl, bw] = blank(doc);
 		if (t === "Die Cut") return dieCut(doc);
+		const autoNote = doc.ctn_carton_type === AUTO ? autoSummary(doc) : "";
 		if (!bl || !bw) {
 			const why = t === "Die Cut" ? "Die cut: no standard blank, follow the die drawing."
 				: doc.ctn_ply === "SFK" ? "SFK: single-face board, no blank."
@@ -125,7 +152,7 @@
 		const note = `<text x="${ox}" y="${h - 8}" font-size="10" fill="${MUTED}">Inside ${L} × ${W} × ${H} mm · ${esc(t)} · orange dashes = creases</text>`;
 		return `<div style="overflow-x:auto;margin:4px 0 8px;"><svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:6px;">` +
 			`<defs><marker id="ca" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${BLUE}"/></marker></defs>` +
-			head + side + body + note + `</svg></div>`;
+			head + side + body + note + `</svg></div>` + autoNote;
 	};
 
 	// Closed (assembled) carton: oblique view, L across the front, W receding, H up.
@@ -190,6 +217,8 @@
 		const [l, w] = blank(frm.doc);
 		if (cint(frm.doc.ctn_blank_length_mm) !== l) frm.set_value("ctn_blank_length_mm", l);
 		if (cint(frm.doc.ctn_blank_width_mm) !== w) frm.set_value("ctn_blank_width_mm", w);
+		const auto = frm.doc.ctn_carton_type === AUTO ? effective(frm.doc) : "";
+		if ((frm.doc.ctn_auto_style || "") !== auto) frm.set_value("ctn_auto_style", auto);
 		draw(frm);
 	};
 	const fromDie = (frm) => {

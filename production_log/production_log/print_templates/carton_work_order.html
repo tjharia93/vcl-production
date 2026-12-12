@@ -330,7 +330,7 @@
     "quantity_ordered": wo.qty | int,
     "due_date": wo.expected_delivery_date or (so.delivery_date if so else None),
     "spot_colours": (_spot_list if _spot_list else ([{"pantone_code": _ncol ~ " colour" ~ ("s" if _ncol != 1 else "")}] if _ncol else [])),
-    "product_type": item.get("ctn_carton_type") or "",
+    "product_type": (item.get("ctn_auto_style") if item.get("ctn_carton_type") == "Open Top (auto)" else item.get("ctn_carton_type")) or "",
     "joint_type": item.get("ctn_joint") or "",
     "print_type": item.get("ctn_print") or "Printed",
     "ctn_length_mm": item.get("ctn_length_mm") or 0,
