@@ -74,18 +74,19 @@
 		});
 		return map;
 	};
-	// Reel options (Tanuj 12/12/2026): the planned sheet (blank + trim) runs with its
-	// width across the reel, so ups = reel // sheet width. Board per carton grows with
-	// the reel edge left over; corrugator, sheeter and paster metres per carton fall with the ups.
-	const reelOptions = (widths, acrossMm, alongMm, netKg, speeds) => widths.map((W) => {
-		const ups = Math.floor(W / acrossMm);
+	// Reel options (Tanuj 12/12/2026): blanks run side by side with their width across
+	// the reel; trim comes off the two reel edges only, not between blanks, so
+	// ups = (reel - 2 x trim) // blank width. Board per carton = reel width / ups x sheet
+	// length x grammage; corrugator, sheeter and paster metres per carton fall with the ups.
+	const reelOptions = (widths, blankW, acrossMm, alongMm, netKg, speeds) => widths.map((W) => {
+		const ups = Math.floor((W - 2 * TRIM) / blankW);
 		if (!ups) return null;
-		const used = ups * acrossMm;
+		const used = ups * blankW + 2 * TRIM;
 		const metres = alongMm / 1000 / ups;
 		return {
 			W, ups, used,
-			trim: ((W - used) / W) * 100,
-			kg: netKg * (W / used),
+			trim: ((W - ups * blankW) / W) * 100,
+			kg: netKg * (W / ups / acrossMm),
 			corr: metres / (flt(speeds.corrugator) || SPEED.corrugator),
 			sheet: metres / (flt(speeds.sheeter) || SPEED.sheeter),
 			paste: metres / (flt(speeds.paster) || SPEED.paster),
@@ -128,7 +129,7 @@
 			for (const code of new Set(layers.map((l) => l.item_code))) families[code] = await reelWidths(code);
 			const widths = Object.keys(families[oldBoard] || {}).map(cint).sort((a, b) => a - b);
 			const speeds = { ...SPEED };
-			let options = reelOptions(widths, across, along, netKg, speeds);
+			let options = reelOptions(widths, bw, across, along, netKg, speeds);
 			const best = () => options.slice().sort((a, b) =>
 				(a.kg - b.kg) || ((a.W === reelOf(oldBoard)?.width ? 0 : 1) - (b.W === reelOf(oldBoard)?.width ? 0 : 1)) || (b.ups - a.ups))[0];
 			let pick = best();
@@ -152,7 +153,7 @@
 			let showAll = false;
 			const optionsHtml = () => {
 				if (!widths.length) return `<div class="small text-muted">${esc(oldBoard)} is not named as a reel (family-width-gsm), so no reel options. Board = carton weight plus waste.</div>`;
-				if (!options.length) return `<div class="small" style="color:#B45309;">The sheet (${across} mm across) is wider than every ${esc(reelOf(oldBoard).family)} reel.</div>`;
+				if (!options.length) return `<div class="small" style="color:#B45309;">The sheet (${across} mm across) plus edge trim is wider than every ${esc(reelOf(oldBoard).family)} reel.</div>`;
 				const low = Math.min(...options.map((o) => o.kg));
 				// Least board first; the best few show, the rest behind "show all".
 				const sorted = options.slice().sort((a, b) => (a.kg - b.kg) || (b.ups - a.ups) || (a.W - b.W));
@@ -165,10 +166,10 @@
 						`<td>${(o.kg * 1000).toFixed(1)}${Math.abs(o.kg - low) < 1e-9 ? " ★" : ""}</td>` +
 						`<td>${o.corr.toFixed(4)}</td><td>${o.sheet.toFixed(4)}</td><td>${o.paste.toFixed(4)}</td></tr>`;
 				}).join("");
-				return `<div class="small text-muted" style="margin-bottom:4px;">Sheet ${across} × ${along} mm (blank ${bw} × ${bl} + ${TRIM} mm trim each edge), width across the reel. ` +
+				return `<div class="small text-muted" style="margin-bottom:4px;">Blank ${bw} × ${bl} mm, width across the reel, blanks side by side with ${TRIM} mm trim on each reel edge only; sheet length ${along} mm (${TRIM} mm trim each end). ` +
 					`Net carton ${grams} g. ★ = least board. Click a row to use that reel.</div>` +
 					`<div style="overflow-x:auto;"><table class="table table-bordered table-sm" style="font-size:12px;margin:0;">` +
-					`<tr><th>Reel (mm)</th><th>Ups</th><th>Width used</th><th>Reel edge trimmed</th><th>Board g per carton</th>` +
+					`<tr><th>Reel (mm)</th><th>Ups</th><th>Width used</th><th>Trimmed off (2 edges + left over)</th><th>Board g per carton</th>` +
 					`<th>Corrugator min per carton</th><th>Sheeter min per carton</th><th>Paster min per carton</th></tr>${rows}</table></div>` +
 					(sorted.length > SHOW ? `<a class="small" data-toggle-reels="1" style="cursor:pointer;">${showAll ? "Show the best " + SHOW + " only" : "Show all " + sorted.length + " reel widths"}</a>` : "");
 			};
@@ -249,7 +250,7 @@
 				speeds.corrugator = d.get_value("corr_speed");
 				speeds.sheeter = d.get_value("sheet_speed");
 				speeds.paster = d.get_value("paste_speed");
-				options = reelOptions(widths, across, along, netKg, speeds);
+				options = reelOptions(widths, bw, across, along, netKg, speeds);
 				if (pick) pick = options.find((o) => o.W === pick.W) || best();
 				applyPick();
 			};
