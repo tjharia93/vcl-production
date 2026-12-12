@@ -112,7 +112,7 @@ after_migrate = "production_log.install.after_migrate"
 # custom fields have not landed yet.
 doctype_js = {
 	"Sales Order": "public/js/sales_order_cps.js",
-	"Item": ["public/js/item_cps.js", "public/js/item_carton.js"],
+	"Item": ["public/js/item_cps.js", "public/js/item_carton.js", "public/js/item_bom.js"],
 }
 
 # Document Events
