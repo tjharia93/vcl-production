@@ -150,9 +150,15 @@
 	};
 
 	const draw = (frm) => {
-		const f = frm.fields_dict.ctn_blank_drawing;
-		if (!f || !f.$wrapper) return;
-		f.$wrapper.html(both(frm.doc));
+		const flat = frm.fields_dict.ctn_blank_drawing;
+		const closed = frm.fields_dict.ctn_closed_drawing;
+		if (closed && closed.$wrapper) {
+			// Closed carton sits beside the size fields; the flat blank under the blank sizes.
+			closed.$wrapper.html(assembled(frm.doc));
+			if (flat && flat.$wrapper) flat.$wrapper.html(svg(frm.doc));
+		} else if (flat && flat.$wrapper) {
+			flat.$wrapper.html(both(frm.doc));
+		}
 	};
 	const update = (frm) => {
 		if (!(frm.doc.item_group || "").includes("Carton")) return;
