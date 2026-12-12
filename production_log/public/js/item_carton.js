@@ -1,13 +1,19 @@
-// Carton Spec tab: blank length and width follow the carton type and dimensions.
-// The fields are read-only; the Item validate hook
+// Carton Spec tab: blank length and width follow the carton type and dimensions,
+// and a flat-blank drawing (field ctn_blank_drawing) shows how they were built.
+// The size fields are read-only; the Item validate hook
 // (production_log.job_card_tracking.item_carton_blank) is the authority and
 // uses the same board plan as the Customer Product Specification
-// (cps_carton_board.py): flap = (W + 6) // 2, joint tab 30 mm.
+// (cps_carton_board.py): flap = (W + 6) // 2, joint tab 30 mm, tray = L+2H x W+2H.
 (() => {
 	const TAB = 30;
+	const dims = (doc) => ({
+		t: doc.ctn_carton_type || "",
+		L: cint(doc.ctn_length_mm),
+		W: cint(doc.ctn_width_mm),
+		H: cint(doc.ctn_height_mm),
+	});
 	const blank = (doc) => {
-		const t = doc.ctn_carton_type || "";
-		const L = cint(doc.ctn_length_mm), W = cint(doc.ctn_width_mm), H = cint(doc.ctn_height_mm);
+		const { t, L, W, H } = dims(doc);
 		if (!t || t === "Die Cut" || doc.ctn_ply === "SFK" || L <= 0 || W <= 0) return [0, 0];
 		if (t === "Tray") return [L + 2 * H, W + 2 * H];
 		if (H <= 0) return [0, 0];
@@ -15,13 +21,102 @@
 		const length = 2 * L + 2 * W + TAB;
 		return t === "1 Flap RSC" ? [length, H + flap] : [length, flap + H + flap];
 	};
+
+	// ---- drawing -------------------------------------------------------------
+	const BLUE = "#2B3990", CREASE = "#E8590C", INK = "#1F2937", MUTED = "#6B7280";
+	const esc = (s) => frappe.utils.escape_html(String(s));
+	const rect = (x, y, w, h, fill, label) =>
+		`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${INK}" stroke-width="1.2"/>` +
+		(label && w > 40 && h > 14
+			? `<text x="${x + w / 2}" y="${y + h / 2}" text-anchor="middle" dominant-baseline="middle" font-size="11" fill="${INK}">${esc(label)}</text>`
+			: "");
+	const crease = (x1, y1, x2, y2) =>
+		`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${CREASE}" stroke-width="1.3" stroke-dasharray="6,4"/>`;
+	const txt = (x, y, s, opts = "") =>
+		`<text x="${x}" y="${y}" font-size="11" fill="${MUTED}" ${opts}>${esc(s)}</text>`;
+	const dimH = (x1, x2, y, label) =>
+		`<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}" stroke="${BLUE}" stroke-width="1" marker-start="url(#ca)" marker-end="url(#ca)"/>` +
+		`<text x="${(x1 + x2) / 2}" y="${y - 5}" text-anchor="middle" font-size="12" font-weight="700" fill="${BLUE}">${esc(label)}</text>`;
+	const dimV = (y1, y2, x, label) =>
+		`<line x1="${x}" y1="${y1}" x2="${x}" y2="${y2}" stroke="${BLUE}" stroke-width="1" marker-start="url(#ca)" marker-end="url(#ca)"/>` +
+		`<text x="${x - 6}" y="${(y1 + y2) / 2}" text-anchor="middle" font-size="12" font-weight="700" fill="${BLUE}" transform="rotate(-90 ${x - 6} ${(y1 + y2) / 2})">${esc(label)}</text>`;
+
+	const svg = (doc) => {
+		const { t, L, W, H } = dims(doc);
+		const [bl, bw] = blank(doc);
+		if (!bl || !bw) {
+			const why = t === "Die Cut" ? "Die cut: no standard blank, follow the die drawing."
+				: doc.ctn_ply === "SFK" ? "SFK: single-face board, no blank."
+				: "Fill in carton type, length, width and height to see the blank.";
+			return `<div class="text-muted small" style="padding:8px 0;">${esc(why)}</div>`;
+		}
+		const ox = 46, oy = 40, maxW = 600, maxH = 260;
+		const s = Math.min(maxW / bl, maxH / bw);
+		const X = (mm) => ox + mm * s, Y = (mm) => oy + mm * s;
+		let body = "";
+		const cols = [], rows = [];
+		if (t === "Tray") {
+			cols.push([0, H, "Wall"], [H, L, "Base"], [H + L, H, "Wall"]);
+			rows.push([0, H, "wall"], [H, W, "base"], [H + W, H, "wall"]);
+			cols.forEach(([cx, cw], i) => rows.forEach(([ry, rh], j) => {
+				const corner = i !== 1 && j !== 1;
+				const isBase = i === 1 && j === 1;
+				const fill = corner ? "#F3F4F6" : isBase ? "#E7E0F4" : "#DDE1F2";
+				const label = corner ? "ear" : isBase ? `Base ${L} × ${W}` : (i === 1 ? `${L} × ${H}` : `${H} × ${W}`);
+				body += rect(X(cx), Y(ry), cw * s, rh * s, fill, label);
+			}));
+			body += crease(X(H), Y(0), X(H), Y(bw)) + crease(X(H + L), Y(0), X(H + L), Y(bw));
+			body += crease(X(0), Y(H), X(bl), Y(H)) + crease(X(0), Y(H + W), X(bl), Y(H + W));
+			body += txt(X(H / 2), Y(bw) + 16, `${H}`, 'text-anchor="middle"') +
+				txt(X(H + L / 2), Y(bw) + 16, `${L}`, 'text-anchor="middle"') +
+				txt(X(H + L + H / 2), Y(bw) + 16, `${H}`, 'text-anchor="middle"');
+			body += txt(X(bl) + 6, Y(H / 2) + 4, `${H}`) + txt(X(bl) + 6, Y(H + W / 2) + 4, `${W}`) + txt(X(bl) + 6, Y(H + W + H / 2) + 4, `${H}`);
+		} else {
+			const one = t === "1 Flap RSC";
+			const flap = Math.floor((W + 6) / 2);
+			const panels = [[0, TAB, "Tab"], [TAB, L, `Front ${L}`], [TAB + L, W, `Side ${W}`], [TAB + L + W, L, `Back ${L}`], [TAB + 2 * L + W, W, `Side ${W}`]];
+			const bodyY = one ? 0 : flap;
+			for (const [px, pw, label] of panels) {
+				const isTab = label === "Tab";
+				body += rect(X(px), Y(bodyY), pw * s, H * s, isTab ? "#F7D8D8" : "#E2E4F4", isTab ? "" : label);
+				if (isTab) continue;
+				body += rect(X(px), Y(bodyY + H), pw * s, flap * s, "#DDE1F2", "flap");
+				if (!one) body += rect(X(px), Y(0), pw * s, flap * s, "#DDE1F2", "flap");
+			}
+			for (const x of [TAB, TAB + L, TAB + L + W, TAB + 2 * L + W]) body += crease(X(x), Y(bodyY), X(x), Y(bodyY + H));
+			body += crease(X(TAB), Y(bodyY + H), X(bl), Y(bodyY + H));
+			if (!one) body += crease(X(TAB), Y(flap), X(bl), Y(flap));
+			for (const [px, pw, label] of panels)
+				body += txt(X(px + pw / 2), Y(bw) + 16, label === "Tab" ? `${TAB}` : `${pw}`, 'text-anchor="middle"');
+			let yy = 0;
+			for (const [h, lbl] of (one ? [[H, "H"], [flap, "flap"]] : [[flap, "flap"], [H, "H"], [flap, "flap"]])) {
+				body += txt(X(bl) + 6, Y(yy + h / 2) + 4, `${h} ${lbl}`);
+				yy += h;
+			}
+			if (one) body += txt(X(bl / 2), Y(0) - 22, "open end", 'text-anchor="middle" font-style="italic"');
+		}
+		const w = X(bl) + 70, h = Y(bw) + 44;
+		const head = dimH(X(0), X(bl), oy - 8, `Blank length ${bl} mm`);
+		const side = dimV(Y(0), Y(bw), ox - 14, `Blank width ${bw} mm`);
+		const note = `<text x="${ox}" y="${h - 8}" font-size="10" fill="${MUTED}">Inside ${L} × ${W} × ${H} mm · ${esc(t)} · not to scale for cutting · orange dashes = creases</text>`;
+		return `<div style="overflow-x:auto;margin:4px 0 8px;"><svg viewBox="0 0 ${w} ${h}" width="100%" style="max-width:${w}px;background:#FAFAFA;border:1px solid #E5E7EB;border-radius:6px;">` +
+			`<defs><marker id="ca" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${BLUE}"/></marker></defs>` +
+			head + side + body + note + `</svg></div>`;
+	};
+
+	const draw = (frm) => {
+		const f = frm.fields_dict.ctn_blank_drawing;
+		if (!f || !f.$wrapper) return;
+		f.$wrapper.html(svg(frm.doc));
+	};
 	const update = (frm) => {
 		if (!(frm.doc.item_group || "").includes("Carton")) return;
 		const [l, w] = blank(frm.doc);
 		if (cint(frm.doc.ctn_blank_length_mm) !== l) frm.set_value("ctn_blank_length_mm", l);
 		if (cint(frm.doc.ctn_blank_width_mm) !== w) frm.set_value("ctn_blank_width_mm", w);
+		draw(frm);
 	};
-	const handlers = {};
+	const handlers = { refresh: draw };
 	["ctn_carton_type", "ctn_ply", "ctn_length_mm", "ctn_width_mm", "ctn_height_mm", "item_group"]
 		.forEach((f) => (handlers[f] = update));
 	frappe.ui.form.on("Item", handlers);
