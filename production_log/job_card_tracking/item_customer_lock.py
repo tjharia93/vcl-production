@@ -1,8 +1,12 @@
 """Customer cartons are sold only to the customer they are made for.
 
 Tanuj 11/12/2026: a printed carton is set up as its own Item (no Customer
-Product Specification), so the customer lock lives on the Item: the Carton Spec
-tab's "Made for Customer" (``ctn_customer``). A Sales Order line for that Item
+Product Specification), so the customer lock lives on the Item. Tanuj 12/12/2026:
+one customer field on Item, "Customer Name" (``custom_customer_lblname``); the
+Carton Spec tab's "Made for Customer" (``ctn_customer``) is retired and hidden.
+The lock applies to carton groups only (not bought "Empty Cartons"), because
+about 195 label and other items also carry a Customer Name and were never
+locked. A Sales Order line for a locked Item
 under any other customer is refused, on every write path (Desk, Compass, REST,
 Data Import), because this runs on Sales Order ``validate``.
 
@@ -13,7 +17,7 @@ sync, which must not fail on a rule it cannot see.
 import frappe
 from frappe import _
 
-LOCK_FIELD = "ctn_customer"
+LOCK_FIELD = "custom_customer_lblname"
 
 
 def foreign_lines(customer, lines, owners):
@@ -37,7 +41,8 @@ def validate_sales_order(doc, method=None):
 	if not codes:
 		return
 	owners = dict(frappe.get_all(
-		"Item", filters={"name": ["in", codes], LOCK_FIELD: ["is", "set"]},
+		"Item", filters=[["name", "in", codes], [LOCK_FIELD, "is", "set"],
+			["item_group", "like", "%Carton%"], ["item_group", "!=", "Empty Cartons"]],
 		fields=["name", LOCK_FIELD], as_list=True))
 	bad = foreign_lines(doc.customer, [(r.idx, r.item_code) for r in doc.get("items") or []], owners)
 	if bad:
