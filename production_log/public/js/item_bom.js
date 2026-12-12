@@ -153,7 +153,7 @@
 			let showAll = false;
 			const optionsHtml = () => {
 				if (!widths.length) return `<div class="small text-muted">${esc(oldBoard)} is not named as a reel (family-width-gsm), so no reel options. Board = carton weight plus waste.</div>`;
-				if (!options.length) return `<div class="small" style="color:#B45309;">The sheet (${across} mm across) plus edge trim is wider than every ${esc(reelOf(oldBoard).family)} reel.</div>`;
+				if (!options.length) return `<div class="small" style="color:#B45309;">The blank (${bw} mm) plus edge trim is wider than every ${esc(reelOf(oldBoard).family)} reel.</div>`;
 				const low = Math.min(...options.map((o) => o.kg));
 				// Least board first; the best few show, the rest behind "show all".
 				const sorted = options.slice().sort((a, b) => (a.kg - b.kg) || (b.ups - a.ups) || (a.W - b.W));
