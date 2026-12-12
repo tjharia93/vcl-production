@@ -112,7 +112,7 @@ after_migrate = "production_log.install.after_migrate"
 # custom fields have not landed yet.
 doctype_js = {
 	"Sales Order": "public/js/sales_order_cps.js",
-	"Item": "public/js/item_cps.js",
+	"Item": ["public/js/item_cps.js", "public/js/item_carton.js", "public/js/item_bom.js"],
 }
 
 # Document Events
@@ -133,7 +133,11 @@ doc_events = {
 		"validate": "production_log.api.workstation_type.validate_stage_position",
 	},
 	"Sales Order": {
-		"validate": "production_log.job_card_tracking.so_spec_control.validate",
+		"validate": [
+			"production_log.job_card_tracking.so_spec_control.validate",
+			# Customer cartons (Item "Made for Customer") sell to that customer only.
+			"production_log.job_card_tracking.item_customer_lock.validate_sales_order",
+		],
 		"on_submit": "production_log.job_card_tracking.so_spec_control.on_submit",
 		"on_cancel": [
 			"production_log.job_card_tracking.so_spec_control.on_cancel",
@@ -171,7 +175,13 @@ doc_events = {
 			# which kind is refused before anything is derived from it.
 			"production_log.job_card_tracking.so_spec_control.validate_item_config",
 			"production_log.job_card_tracking.so_spec_control.derive_item_control_flag",
+			# Carton Spec tab: blank size is derived from type + dimensions, never typed.
+			"production_log.job_card_tracking.item_carton_blank.set_blank_size",
 		],
+	},
+	# Work Orders numbered by department: CTN-WO-, CP-WO-, LBL-WO-, ETR-WO-, MBX-WO-.
+	"Work Order": {
+		"before_insert": "production_log.production_log.work_order_naming.set_series",
 	},
 	"Item Group": {
 		"validate": "production_log.job_card_tracking.so_spec_control.validate_item_group_config",
@@ -255,6 +265,9 @@ fixtures = [
 					"Monobox Job Traveller",
 					"Customer Product Spec",
 					"Customer Product Spec (Calculated)",
+					# Standard ERPNext Work Order for cartons (11/12/2026). Source of truth:
+					# production_log/print_templates/carton_work_order.html.
+					"Carton Work Order",
 				]
 			]
 		],
@@ -307,6 +320,9 @@ fixtures = [
 		"dt": "Client Script",
 		"filters": [["dt", "in", ["Customer Product Specification"]]],
 	},
+	# No Item Client Script fixture: the live "Item - Carton Blank Size" script
+	# (11/12/2026) is a stopgap until this app ships public/js/item_carton.js.
+	# Disable it after the deploy so the form does not run the formula twice.
 ]
 
 # Boot Session
