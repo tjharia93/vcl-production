@@ -8,6 +8,13 @@ import frappe
 
 SERVICE_USER = "capture.reader@vimit.com"
 ROLE = "VCL Production User"  # in the Server Script's ROLES list; lets it claim, file readings and edit the lessons Note
+DEFAULTS = {
+	"reading_from_hour": 6,
+	"reading_to_hour": 23,
+	"stale_claim_minutes": 15,
+	"strong_model": "claude-sonnet-5-5",
+	"cheap_model": "claude-haiku-5-5",
+}
 
 
 def ensure_service_user():
@@ -31,3 +38,8 @@ def ensure_service_user():
 		frappe.get_doc("User", SERVICE_USER).add_roles(ROLE)
 	if not frappe.db.get_single_value("Capture Reader Settings", "service_user"):
 		frappe.db.set_single_value("Capture Reader Settings", "service_user", SERVICE_USER)
+	# The DocType's defaults are not applied to a Single that already exists: fill blanks (0). Not the daily
+	# limit, where 0 means no limit.
+	for field, value in DEFAULTS.items():
+		if not frappe.db.get_single_value("Capture Reader Settings", field):
+			frappe.db.set_single_value("Capture Reader Settings", field, value)
