@@ -4,7 +4,7 @@
    ruling / floor / other lines are written by capture_reader approve. ?test=1 = practice mode (writes, then rolls back).
    Source: C:\Second_Brain\scratch\capture-reader\ ; deploy with deploy.mjs --page. */
 (function () {
-  var BUILD = '1797584117547';
+  var BUILD = '1797582871369';
   var TEST = /[?&]test=1/.test(location.search);
   var S = { zoom: {}, jobCards: [], caps: [], machines: [], departments: [], uoms: [], view: 'pending', stage: '', busy: false, photoIdx: {}, turn: {}, msgs: {}, saving: {}, dup: {}, since: '', auto: {} };
   var $ = function (id) { return document.getElementById(id); };
@@ -533,23 +533,6 @@
     return '<button class="btn sm pri" data-a="approve-whole"' + (S.busy ? ' disabled' : '') + ' title="' + esc('Every photo of this sheet, all stages. ' + (bits.join('; ') || 'Nothing is left out.')) + '">' + esc(label) + '</button>' +
       (sure ? '<button class="btn sm" data-a="whole-cancel">Cancel</button>' : '');
   }
-  // 18/12/2026 (Tanuj): reject every line still to check on the sheet (all photos, all stages), e.g. a sheet already posted
-  function rejectWholeBtn(cap) {
-    var n = cap.readings.filter(function (r) { return r.status === 'Pending'; }).length;
-    if (!n) return '';
-    var sure = S.rejConfirm === cap.name;
-    return '<button class="btn sm" data-a="reject-whole"' + (S.busy ? ' disabled' : '') + ' title="Every photo of this sheet: rejects all ' + n + ' lines still to check, for a sheet that was already posted. Reopen any under All sheets.">' +
-      (sure ? 'Tap again to reject ' + n + ' line' + (n === 1 ? '' : 's') : 'Reject whole sheet (' + n + ')') + '</button>' + (sure ? '<button class="btn sm" data-a="rej-cancel">Cancel</button>' : '');
-  }
-  function rejectWhole(cap) {
-    S.rejConfirm = '';
-    var names = cap.readings.filter(function (r) { return r.status === 'Pending'; }).map(function (r) { return r.name; });
-    if (!names.length || S.busy) return;
-    setBusy(true);
-    api('capture_reader', 'reject', { names: names, reason: 'Whole sheet already posted' })
-      .then(function () { S.busy = false; return load(true).then(function () { banner(names.length + ' line' + (names.length === 1 ? '' : 's') + ' on ' + cap.name + ' rejected as already posted. Reopen any under All sheets.', 'ok'); }); })
-      .catch(function (err) { S.busy = false; load(true).then(function () { banner(err.message, 'e'); }); });
-  }
   function approveWhole(cap) {
     var p = wholePlan(cap);
     S.wholeConfirm = '';
@@ -569,7 +552,7 @@
   }
   // 18/12/2026 (Tanuj): the three approve buttons (clean lines, all on this photo, whole sheet) sit at the top AND the bottom of each sheet
   function approveBtns(cap, pend) {
-    return (cleanN(pend) && cleanN(pend) < pend.length ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.filter(isClean).map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + ' title="Lines the reader is sure of, with no doubts, no duplicate and no failed check. The rest stay for line-by-line review.">Approve ' + cleanN(pend) + ' clean lines</button>' : '') + (pend.length > 1 ? '<button class="btn sm' + (cleanN(pend) < pend.length ? '' : ' pri') + '" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + wholeBtn(cap) + rejectWholeBtn(cap);
+    return (cleanN(pend) && cleanN(pend) < pend.length ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.filter(isClean).map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + ' title="Lines the reader is sure of, with no doubts, no duplicate and no failed check. The rest stay for line-by-line review.">Approve ' + cleanN(pend) + ' clean lines</button>' : '') + (pend.length > 1 ? '<button class="btn sm' + (cleanN(pend) < pend.length ? '' : ' pri') + '" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + wholeBtn(cap);
   }
   function capHtml(cap, only) {
     var onPhoto = function (r) { if (only == null) return true; var p = (parseInt(r.photo_no, 10) || 1) - 1; if (p < 0 || p >= Math.max(cap.photos.length, 1)) p = 0; return p === only; };
@@ -942,8 +925,6 @@
     if (a === 'clear-repeats') { if (S.repConfirm === cap.name) { S.repConfirm = ''; clearRepeats(repeatLines(cap, false)); } else { S.repConfirm = cap.name; draw(); } return; }
     if (a === 'rep-cancel') { S.repConfirm = ''; draw(); return; }
     if (a === 'approve-whole') { if (S.wholeConfirm === cap.name) approveWhole(cap); else { S.wholeConfirm = cap.name; draw(); } return; }
-    if (a === 'reject-whole') { if (S.rejConfirm === cap.name) rejectWhole(cap); else { S.rejConfirm = cap.name; draw(); } return; }
-    if (a === 'rej-cancel') { S.rejConfirm = ''; draw(); return; }
     if (a === 'whole-cancel') { S.wholeConfirm = ''; draw(); return; }
     if (a === 'approve-all') { var want = (b.getAttribute('data-names') || '').split(','); approve(cap.readings.filter(function (x) { return x.status === 'Pending' && !x.data._hold && want.indexOf(x.name) >= 0; })); return; }
     if (!r || S.busy) return;
@@ -1002,8 +983,8 @@
     var off = function (x) { return S.busy || x ? ' disabled' : ''; }, r = cur && find(cur.getAttribute('data-n'));
     var lastPhoto = !np || S.pageIdx >= np - 1, firstPhoto = !np || S.pageIdx <= 0;
     // the sheet's approve buttons (clean lines, all on this photo) repeated on the bar, so they are under the thumb too
-    var bulk = Array.prototype.slice.call(document.querySelectorAll('#scn-list .caphead [data-a^="approve"], #scn-list .caphead [data-a="reject-whole"]'));
-    bar.innerHTML = (bulk.length ? '<div class="bulk">' + bulk.map(function (x, k) { return '<button class="btn' + (x.classList.contains('pri') ? ' pri' : x.getAttribute('data-a') === 'reject-whole' ? ' no' : '') + '" type="button" data-pb="bulk" data-k="' + k + '"' + off(x.disabled) + '>' + esc(x.textContent.replace(/ lines?\b/, '').replace(/ on this photo$/, '')) + '</button>'; }).join('') + '</div>' : '') +
+    var bulk = Array.prototype.slice.call(document.querySelectorAll('#scn-list .caphead [data-a^="approve"]'));
+    bar.innerHTML = (bulk.length ? '<div class="bulk">' + bulk.map(function (x, k) { return '<button class="btn' + (x.classList.contains('pri') ? ' pri' : '') + '" type="button" data-pb="bulk" data-k="' + k + '"' + off(x.disabled) + '>' + esc(x.textContent.replace(/ lines?\b/, '').replace(/ on this photo$/, '')) + '</button>'; }).join('') + '</div>' : '') +
       '<div class="pos">' + (cur ? 'Line ' + (i + 1) + ' of ' + lines.length + (r ? ' · ' + esc(KIND[r.target] || '') : '') : 'No lines left to check on this photo') + pg + '</div>' +
       '<button class="btn" type="button" data-pb="prev" aria-label="Previous line"' + off(i <= 0 && firstPhoto) + '>&#8249;</button>' +
       '<button class="btn no" type="button" data-pb="reject"' + off(!cur) + '>Reject</button>' +
@@ -1014,7 +995,7 @@
     var b = e.target.closest && e.target.closest('[data-pb]');
     if (!b || b.disabled || S.busy) return;
     var a = b.getAttribute('data-pb'), lines = openLines(), cur = lines.filter(function (el) { return el.getAttribute('data-n') === S.activeLine; })[0], i = cur ? lines.indexOf(cur) : -1;
-    if (a === 'bulk') { var bb = document.querySelectorAll('#scn-list .caphead [data-a^="approve"], #scn-list .caphead [data-a="reject-whole"]')[parseInt(b.getAttribute('data-k'), 10) || 0]; if (bb && !bb.disabled) bb.click(); return; }
+    if (a === 'bulk') { var bb = document.querySelectorAll('#scn-list .caphead [data-a^="approve"]')[parseInt(b.getAttribute('data-k'), 10) || 0]; if (bb && !bb.disabled) bb.click(); return; }
     if (a === 'approve' || a === 'reject') { var btn = cur && cur.querySelector('[data-a="' + a + '"]'); if (btn && !btn.disabled) btn.click(); return; }
     var j = a === 'next' ? i + 1 : i - 1;
     if (i >= 0 && j >= 0 && j < lines.length) { goLine(lines[j]); return; }
@@ -1095,4 +1076,4 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 
-/* SCAN_BUILD:1797584117547 */
+/* SCAN_BUILD:1797582871369 */
