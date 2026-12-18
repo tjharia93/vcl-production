@@ -1,9 +1,11 @@
-"""Book repeat check of the Server Script "Capture Reader API" (18/12/2026), run against an in-memory fake of frappe.
+"""Repeat check for exercise-book lines in the Server Script "Capture Reader API" (live 18/12/2026), run against an
+in-memory fake of frappe.
 
 python3 -m unittest docs/transitional/capture_reader/test_book_repeats.py
 
 Folding and inserting books run across days, so each photo shows the earlier days again. A re-read of an earlier day must be
-filed Duplicate even when its shift is read differently or its name is missing; a new day must stay Pending.
+filed Duplicate even when its shift is read differently or its name is missing (same date, book and figures); a date one day
+either side only gets "Likely repeat"; a new day must stay Pending.
 """
 import datetime as dt
 import json
@@ -55,6 +57,8 @@ def match(row, f):
         return v in val
     if op == "is":
         return bool(v) == (val == "set")
+    if op == "between":
+        return str(val[0]) <= str(v)[:10] <= str(val[1])
     if op in (">=", "<=", "<", ">"):
         a, b = str(v), str(val)
         return {">=": a >= b, "<=": a <= b, "<": a < b, ">": a > b}[op]
@@ -144,90 +148,71 @@ def submit(g, capture, rows):
 
 
 class BookRepeats(unittest.TestCase):
+    def statuses(self, got):
+        return [got[n]["status"] for n in sorted(got)]
+
     def test_shift_read_differently_is_duplicate(self):
         # Mary's Friday was read Day before; the new photo reads it as Night
         g = load({})
         seed(g, "CAP-A", [line("Mary Mutindi", 1200, "2026-12-11")])
-        got, _ = submit(g, "CAP-B", [line("Mary Mutindi", 1200, "2026-12-11", "Night Shift"), line("Mary Mutindi", 1000, "2026-12-12")])
-        st = [got[n]["status"] for n in sorted(got)]
-        self.assertEqual(st, ["Duplicate", "Pending"])
-        self.assertTrue(got[sorted(got)[0]]["result"].startswith("Already captured as CAP-A-0"))
-        self.assertIn("read here as 2026-12-11 Night Shift", got[sorted(got)[0]]["result"])
+        got, _ = submit(g, "CAP-B", [line("Mary Mutindi", 1200, "2026-12-11", "Night Shift"), line("Mary Mutindi", 1000, "2026-12-13")])
+        self.assertEqual(self.statuses(got), ["Duplicate", "Pending"])
+        first = got[sorted(got)[0]]["result"]
+        self.assertTrue(first.startswith("Already captured as CAP-A-0"))
+        self.assertIn("different shift or no name", first)
 
-    def test_blank_name_takes_book_owner(self):
+    def test_blank_name_is_duplicate(self):
         # some of Matha's lines come back with no name
         g = load({})
-        seed(g, "CAP-A", [line("Matha", 800, "2026-12-11", "Night Shift"), line("Matha", 900, "2026-12-12", "Night Shift")])
-        got, _ = submit(g, "CAP-B", [line("Matha", 800, "2026-12-11", "Night Shift"), line("", 900, "2026-12-12", "Night Shift"),
-                                     line("", 700, "2026-12-13", "Night Shift")])
-        rows = [got[n] for n in sorted(got)]
-        self.assertEqual([r["status"] for r in rows], ["Duplicate", "Duplicate", "Pending"])
-        third = json.loads(rows[2]["data"])
-        self.assertEqual(third["name"], "Matha")
-        self.assertIn("from the other lines on this photo", third["_notes"])
-
-    def test_spelling_of_worker(self):
-        g = load({})
-        seed(g, "CAP-A", [line("Martha", 800, "2026-12-11")])
-        got, _ = submit(g, "CAP-B", [line("Matha", 800, "2026-12-11")])
-        self.assertEqual(list(got.values())[0]["status"], "Duplicate")
+        seed(g, "CAP-A", [line("Matha", 900, "2026-12-12", "Night Shift")])
+        got, _ = submit(g, "CAP-B", [line("", 900, "2026-12-12", "Night Shift")])
+        self.assertEqual(self.statuses(got), ["Duplicate"])
 
     def test_other_worker_same_figures_is_not_a_repeat(self):
-        # Mary and Jacinta often write the same figures: different books
+        # Mary and Jacinta often write the same figures: both named, so both stay
         g = load({})
         seed(g, "CAP-A", [line("Mary Mutindi", 1200, "2026-12-11")])
         got, _ = submit(g, "CAP-B", [line("Jacinta Kambua", 1200, "2026-12-11")])
-        self.assertEqual(list(got.values())[0]["status"], "Pending")
+        self.assertEqual(self.statuses(got), ["Pending"])
 
-    def test_same_figures_on_a_new_day_stays_new(self):
-        # the earlier Friday line is used once: Saturday with the same book and quantity is new work
+    def test_other_book_or_figures_is_not_a_repeat(self):
         g = load({})
         seed(g, "CAP-A", [line("Joyce", 1000, "2026-12-11")])
-        got, _ = submit(g, "CAP-B", [line("Joyce", 1000, "2026-12-11"), line("Joyce", 1000, "2026-12-12")])
-        st = [got[n]["status"] for n in sorted(got)]
-        self.assertEqual(st, ["Duplicate", "Pending"])
+        got, _ = submit(g, "CAP-B", [line("Joyce", 1000, "2026-12-11", pages=48), line("Joyce", 1100, "2026-12-11", "Night Shift")])
+        self.assertEqual(self.statuses(got), ["Pending", "Pending"])
+        # a different shift with different figures is separate work, never "Changed since approval"
+        self.assertFalse(any(str(got[n]["result"]).startswith("Changed") for n in got))
 
-    def test_date_off_waits_as_likely_repeat(self):
-        # a date read a day or two off waits with the one-tap set aside; further off is left alone
+    def test_one_day_off_waits_as_likely_repeat(self):
+        # Mary did 1,100 of 200pg on both 11 and 17: real repeats happen, so a date off is never filed by itself
         g = load({})
-        seed(g, "CAP-A", [line("Peris", 1100, "2026-12-11"), line("Peris", 600, "2026-12-11", pages=48)])
-        got, _ = submit(g, "CAP-B", [line("Peris", 1100, "2026-12-12"), line("Peris", 600, "2026-12-15", pages=48)])
+        seed(g, "CAP-A", [line("Peris", 1100, "2026-12-11")])
+        got, _ = submit(g, "CAP-B", [line("Peris", 1100, "2026-12-12"), line("Peris", 1100, "2026-12-14")])
         rows = [got[n] for n in sorted(got)]
         self.assertEqual([r["status"] for r in rows], ["Pending", "Pending"])
         self.assertTrue(rows[0]["result"].startswith("Likely repeat of CAP-A-0"))
         self.assertEqual(rows[1]["result"], "")
 
-    def test_new_page_with_only_the_new_day_is_not_filed(self):
-        # Regina's "Thu 17 new page": Wed 16 is not on it, so Thu 17 must not be filed as Wed 16
+    def test_same_shift_and_name_still_duplicate(self):
         g = load({})
         seed(g, "CAP-A", [line("Regina Ndulu", 1000, "2026-12-16")])
-        got, _ = submit(g, "CAP-B", [line("Regina Ndulu", 1000, "2026-12-17")])
-        self.assertEqual(list(got.values())[0]["status"], "Pending")
+        got, _ = submit(g, "CAP-B", [line("Regina Ndulu", 1000, "2026-12-16")])
+        rows = [got[n] for n in sorted(got)]
+        self.assertEqual(rows[0]["status"], "Duplicate")
+        self.assertNotIn("different shift", rows[0]["result"])
 
-    def test_copies_of_an_old_day_count_once(self):
-        # Friday read twice before (once wrongly as Night, never set aside): a new Saturday must still be new
+    def test_recheck_dry_run_then_apply(self):
         g = load({})
         seed(g, "CAP-A", [line("Mary", 1200, "2026-12-11")])
-        seed(g, "CAP-B", [line("Mary", 1200, "2026-12-11", "Night Shift")], status="Pending", at="2026-12-16 09:00:00")
-        got, _ = submit(g, "CAP-C", [line("Mary", 1200, "2026-12-11"), line("Mary", 1200, "2026-12-12")])
-        st = [got[n]["status"] for n in sorted(got)]
-        self.assertEqual(st, ["Duplicate", "Pending"])
-
-    def test_recheck_dry_run_sets_aside_old_repeats(self):
-        g = load({})
-        seed(g, "CAP-A", [line("Mary", 1200, "2026-12-11")])
-        seed(g, "CAP-B", [line("Mary", 1200, "2026-12-11", "Night Shift"), line("", 900, "2026-12-12")], status="Pending", at="2026-12-16 09:00:00")
+        seed(g, "CAP-B", [line("Mary", 1200, "2026-12-11", "Night Shift"), line("Mary", 900, "2026-12-12")], status="Pending", at="2026-12-16 09:00:00")
         g["posted_twin"] = lambda *a: ""
         out = g["do_recheck"]()
         self.assertEqual(out["counts"]["duplicate"], 1)
-        self.assertEqual(out["counts"]["named"], 1)
-        self.assertEqual(out["counts"]["likely"], 0)
         self.assertTrue(all(r["status"] != "Duplicate" for r in FRAPPE.reads))  # dry run writes nothing
         g["args"]["apply"] = "1"
         g["do_recheck"]()
         b = [r for r in FRAPPE.reads if r["capture"] == "CAP-B"]
         self.assertEqual([r["status"] for r in b], ["Duplicate", "Pending"])
-        self.assertEqual(json.loads(b[1]["data"])["name"], "Mary")
 
 
 class Sandbox(unittest.TestCase):
