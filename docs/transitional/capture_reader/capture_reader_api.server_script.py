@@ -301,6 +301,182 @@ def captured_before(target, date, shift, d, capture, before):
     return changed or likely
 
 
+# 18/12/2026 (Tanuj): folding and inserting books are kept one per worker and run across days, on one page or two, so every
+# photo of a book shows the earlier days again and the reader reads the whole page each time. A re-read of an earlier day can come
+# back with the other shift (Mary's Friday read as night), a date a day off, or no name (some of Matha's lines), and then it
+# escaped captured_before, which needs the same date, shift and name. For these books a line is matched instead against the earlier
+# lines of the SAME WORKER'S BOOK by book (brand, size, pages, ruling) and quantity, each earlier line used once:
+#   same date, any shift                -> Duplicate "Already captured as ..., an earlier page of <worker>'s book"
+#   up to BOOK_NEAR days off            -> waits as "Likely repeat ..." with the one-tap set aside (never filed by itself: a
+#                                          new page can hold only new days, and a worker often folds the same book and
+#                                          quantity two days running)
+# A line with no name takes the name most written on the other lines of its photo (the book's owner). Earlier lines that are
+# themselves copies (same worker, book, quantity and date) count once, so a copy of an old day can't swallow a new day.
+BOOK_TARGETS = ["eb_folding", "eb_inserts"]
+BOOK_NEAR = 2
+
+
+def name_key(v):
+    return "".join([ch for ch in first_word(v) if ch.isalpha()])
+
+
+def one_edit(a, b):
+    """True when a and b differ by at most one letter added, dropped or changed (Matha / Martha)."""
+    if a == b:
+        return True
+    if abs(len(a) - len(b)) > 1:
+        return False
+    if len(a) > len(b):
+        t = a
+        a = b
+        b = t
+    i = 0
+    while i < len(a) and a[i] == b[i]:
+        i = i + 1
+    if len(a) == len(b):
+        return a[i + 1:] == b[i + 1:]
+    return a[i:] == b[i + 1:]
+
+
+def same_worker(a, b):
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    if len(a) < 4 or len(b) < 4:
+        return False
+    return a.startswith(b) or b.startswith(a) or one_edit(a, b)
+
+
+def page_worker(datas):
+    """[key, name as written] of the name most written on one photo's lines, or ["", ""]."""
+    count = {}
+    shown = {}
+    for d in datas:
+        k = name_key(d.get("name"))
+        if k:
+            count[k] = (count.get(k) or 0) + 1
+            if not shown.get(k):
+                shown[k] = txt(d.get("name"))
+    best = ""
+    for k in count:
+        if not best or count[k] > count[best]:
+            best = k
+    return [best, shown.get(best) or ""]
+
+
+def day_gap(a, b):
+    return abs(frappe.utils.date_diff(a, b))
+
+
+def book_pool(target, worker, lo, hi, capture, before, skip):
+    """Earlier lines of this worker's book: one per (book, quantity, date), oldest first."""
+    f = [["target", "=", target], ["production_date", ">=", lo], ["production_date", "<=", hi], ["capture", "!=", capture],
+         ["status", "in", ["Approved", "Pending", "On hold"]]]
+    if before:
+        f.append(["creation", "<", before])
+    rows = frappe.get_all(READ, filters=f, fields=["name", "capture", "photo", "photo_no", "status", "data", "result", "production_date", "shift"],
+                          order_by="creation asc", limit_page_length=2000)
+    by_photo = {}
+    for o in rows:
+        o["d"] = jload(o.data, {})
+        pk = o.capture + "|" + str(o.photo or o.photo_no or "")
+        by_photo.setdefault(pk, []).append(o["d"])
+    owner = {}
+    for pk in by_photo:
+        owner[pk] = page_worker(by_photo[pk])[0]
+    out = []
+    seen = {}
+    for o in rows:
+        if skip.get(o.name) or txt(o.d.get("_hold")) or str(o.result or "").startswith("Changed since approval"):
+            continue
+        who = name_key(o.d.get("name")) or owner.get(o.capture + "|" + str(o.photo or o.photo_no or ""))
+        group = eb_group(o.d)
+        qty = whole(o.d.get("qty"))
+        if not same_worker(who, worker) or not group or qty <= 0:
+            continue
+        k = group + "|" + str(qty) + "|" + str(o.production_date)[:10]
+        if seen.get(k):
+            continue
+        seen[k] = 1
+        out.append({"name": o.name, "capture": o.capture, "status": o.status, "date": str(o.production_date)[:10], "shift": o.shift or "",
+                    "group": group, "qty": qty, "used": 0})
+    return out
+
+
+def book_repeats(lines, pool):
+    """lines: [{"i", "date", "shift", "group", "qty"}] of one worker's book on this photo set; pool from book_pool.
+    Returns {i: [status, pool line]} with status "Duplicate" or "Likely"."""
+    out = {}
+    for rule in [[0, "Duplicate"], [BOOK_NEAR, "Likely"]]:
+        for ln in lines:
+            if out.get(ln["i"]):
+                continue
+            best = None
+            for p in pool:
+                if p["used"] or p["group"] != ln["group"] or p["qty"] != ln["qty"]:
+                    continue
+                gap = day_gap(p["date"], ln["date"])
+                if gap > rule[0]:
+                    continue
+                score = gap * 2 + (0 if p["shift"] == ln["shift"] else 1)
+                if best is None or score < best[0]:
+                    best = [score, p]
+            if best:
+                best[1]["used"] = 1
+                out[ln["i"]] = [rule[1], best[1]]
+    return out
+
+
+def book_note(ln, p, status, worker):
+    was = p["date"] + " " + (p["shift"] or "")
+    now = ln["date"] + " " + (ln["shift"] or "")
+    diff = "" if txt(was) == txt(now) else " (read here as " + txt(now) + ", there as " + txt(was) + ")"
+    if status == "Duplicate":
+        # starts "Already captured" so the page treats it as settled (shown under All sheets with Keep)
+        return "Already captured as " + p["name"] + " on " + p["capture"] + " (" + p["status"] + "), an earlier page of " + worker + "'s book" + diff + ". Set aside when read."
+    return "Likely repeat of " + p["name"] + " on " + p["capture"] + " (" + p["status"] + "): same worker, book and quantity on " + p["date"] + ", " + str(day_gap(p["date"], ln["date"])) + " days from this line. Set it aside if it is the same line."
+
+
+def book_check(capture, items, before, skip):
+    """items: [{"i", "photo", "target", "date", "shift", "d"}] read from one capture. Fills a blank name from its photo's other
+    lines (in d) and returns {i: [status, note]} for the lines that repeat an earlier page of the same book."""
+    photos = {}
+    for it in items:
+        if it["target"] in BOOK_TARGETS:
+            photos.setdefault(it["target"] + "|" + str(it["photo"]), []).append(it)
+    out = {}
+    books = {}
+    for pk in photos:
+        owner = page_worker([it["d"] for it in photos[pk]])
+        for it in photos[pk]:
+            d = it["d"]
+            who = name_key(d.get("name"))
+            if not who and owner[0]:
+                who = owner[0]
+                d["name"] = owner[1]
+                d["_notes"] = txt(txt(d.get("_notes")) + "; name " + owner[1] + " from the other lines on this photo").lstrip("; ")
+            group = eb_group(d)
+            qty = whole(d.get("qty"))
+            if not who or not group or qty <= 0 or txt(d.get("_hold")):
+                continue
+            bk = it["target"] + "|" + who
+            books.setdefault(bk, {"target": it["target"], "worker": who, "shown": txt(d.get("name")), "lines": []})
+            books[bk]["lines"].append({"i": it["i"], "date": it["date"], "shift": it["shift"], "group": group, "qty": qty})
+    for bk in books:
+        b = books[bk]
+        dates = [ln["date"] for ln in b["lines"]]
+        lo = str(frappe.utils.add_days(min(dates), 0 - BOOK_NEAR))[:10]
+        hi = str(frappe.utils.add_days(max(dates), BOOK_NEAR))[:10]
+        pool = book_pool(b["target"], b["worker"], lo, hi, capture, before, skip)
+        hits = book_repeats(b["lines"], pool)
+        for ln in b["lines"]:
+            h = hits.get(ln["i"])
+            if h:
+                out[ln["i"]] = [h[0], book_note(ln, h[1], h[0], b["shown"])]
+    return out
+
+
 def do_recheck():
     """Run the already-captured / already-posted checks over Pending lines (dry run unless apply=1)."""
     need_role()
@@ -308,11 +484,41 @@ def do_recheck():
     f = {"status": "Pending"}
     if args.get("from"):
         f["production_date"] = [">=", ymd(args.get("from"))]
-    out = {"duplicate": [], "changed": [], "likely": [], "posted": [], "apply": apply}
-    for r in frappe.get_all(READ, filters=f, fields=["name", "capture", "target", "production_date", "shift", "data", "creation", "result"], order_by="creation asc", limit_page_length=0):
-        d = jload(r.data, {})
-        if txt(d.get("_hold")) or str(r.result or "").startswith("Changed since approval") or str(r.result or "").startswith("Likely repeat") or str(r.result or "").startswith("Marked as a real second line"):
+    out = {"duplicate": [], "changed": [], "likely": [], "posted": [], "named": [], "apply": apply}
+    rows = []
+    for r in frappe.get_all(READ, filters=f, fields=["name", "capture", "photo", "photo_no", "target", "production_date", "shift", "data", "creation", "result"], order_by="creation asc", limit_page_length=0):
+        r["d"] = jload(r.data, {})
+        if txt(r.d.get("_hold")) or str(r.result or "").startswith("Changed since approval") or str(r.result or "").startswith("Likely repeat") or str(r.result or "").startswith("Marked as a real second line"):
             continue
+        rows.append(r)
+    # 18/12/2026: book lines (folding, inserts) are matched per worker's book, one capture at a time, oldest first; a line found
+    # to be a repeat here is no longer an "earlier line" for later captures, so the dry run counts the same as apply=1.
+    book = {}
+    gone = {}
+    caps = []
+    by_cap = {}
+    for r in rows:
+        if not by_cap.get(r.capture):
+            by_cap[r.capture] = []
+            caps.append(r.capture)
+        by_cap[r.capture].append(r)
+    for cap in caps:
+        items = []
+        for r in by_cap[cap]:
+            items.append({"i": r.name, "photo": r.photo or r.photo_no, "target": r.target, "d": r.d, "date": str(r.production_date)[:10], "shift": r.shift or "",
+                          "was": txt(r.d.get("name"))})
+        hits = book_check(cap, items, str(by_cap[cap][0].creation), gone)
+        for it in items:
+            if txt(it["d"].get("name")) != it["was"]:
+                out["named"].append([it["i"], txt(it["d"].get("name"))])
+                if apply:
+                    frappe.db.set_value(READ, it["i"], {"data": json.dumps(it["d"]), "summary": summary(it["target"], it["d"])})
+            if hits.get(it["i"]):
+                book[it["i"]] = hits[it["i"]]
+                if hits[it["i"]][0] == "Duplicate":
+                    gone[it["i"]] = 1
+    for r in rows:
+        d = r.d
         date = str(r.production_date)[:10]
         se = posted_twin(r.target, date, r.shift, d) if r.target in EB_STATION else ""
         if se:
@@ -320,7 +526,7 @@ def do_recheck():
             if apply:
                 frappe.db.set_value(READ, r.name, {"status": "Duplicate", "result": "Already posted as " + se + " (set aside on recheck by " + user + ")."})
             continue
-        hit = captured_before(r.target, date, r.shift, d, r.capture, str(r.creation))
+        hit = book.get(r.name) or captured_before(r.target, date, r.shift, d, r.capture, str(r.creation))
         if hit and hit[0] == "Duplicate":
             out["duplicate"].append([r.name, hit[1]])
             if apply:
@@ -329,7 +535,7 @@ def do_recheck():
             out["changed" if hit[0] == "Changed" else "likely"].append([r.name, hit[1]])
             if apply:
                 frappe.db.set_value(READ, r.name, {"result": hit[1]})
-    out["counts"] = {"posted": len(out["posted"]), "duplicate": len(out["duplicate"]), "changed": len(out["changed"]), "likely": len(out["likely"])}
+    out["counts"] = {"posted": len(out["posted"]), "duplicate": len(out["duplicate"]), "changed": len(out["changed"]), "likely": len(out["likely"]), "named": len(out["named"])}
     return out
 
 
@@ -349,13 +555,20 @@ def do_submit():
     made = []
     dups = 0
     seen = {}
+    items = []
     for r in rows:
         target = r.get("target")
         if target not in TARGETS:
             target = "other"
-        d = r.get("data") or {}
-        date = ymd(r.get("date")) or str(c.date)
-        shift = norm_shift(r.get("shift")) or c.shift
+        items.append({"i": len(items), "photo": r.get("photo") or whole(r.get("photo_no")), "target": target, "d": r.get("data") or {},
+                      "date": ymd(r.get("date")) or str(c.date)[:10], "shift": norm_shift(r.get("shift")) or c.shift})
+    book = book_check(c.name, items, "", {})
+    for it in items:
+        r = rows[it["i"]]
+        target = it["target"]
+        d = it["d"]
+        date = it["date"]
+        shift = it["shift"]
         key = row_key(target, date, shift, d)
         status = "Pending"
         note = ""
@@ -382,7 +595,11 @@ def do_submit():
             if se:
                 status = "Duplicate"
                 note = "Already posted as " + se + " (same date, shift, book and quantity; set aside when read)."
-        if status == "Pending":
+        if status == "Pending" and book.get(it["i"]):
+            if book[it["i"]][0] == "Duplicate":
+                status = "Duplicate"
+            note = book[it["i"]][1]
+        elif status == "Pending":
             hit = captured_before(target, date, shift, d, c.name, "")
             if hit and hit[0] == "Duplicate":
                 status = "Duplicate"
