@@ -4,10 +4,12 @@
    ruling / floor / other lines are written by capture_reader approve. ?test=1 = practice mode (writes, then rolls back).
    Source: C:\Second_Brain\scratch\capture-reader\ ; deploy with deploy.mjs --page. */
 (function () {
-  var BUILD = '1796371440868';
+  var BUILD = '1797582871369';
   var TEST = /[?&]test=1/.test(location.search);
   var S = { zoom: {}, jobCards: [], caps: [], machines: [], departments: [], uoms: [], view: 'pending', stage: '', busy: false, photoIdx: {}, turn: {}, msgs: {}, saving: {}, dup: {}, since: '', auto: {} };
   var $ = function (id) { return document.getElementById(id); };
+  // phone layout (18/12/2026, Tanuj): same width as the phone CSS in scanned-sheets.html
+  var PHONE = window.matchMedia ? window.matchMedia('(max-width: 700px)') : { matches: false };
   var KIND = { eb_folding: 'Folding', eb_inserts: 'Inserts', eb_printing: 'Cover printing', eb_transfers: 'Cover move', eb_packing: 'Packing', ruling: 'Ruling run', floor: 'Floor job', other: 'Other note' };
   var EB_TAB = { eb_folding: 'folding', eb_inserts: 'inserts', eb_printing: 'printing', eb_transfers: 'transfers', eb_packing: 'packing' };
   // 08/12/2026 (Tanuj): stage tabs in flow order. Approving printing before folding, folding before inserts and inserts before packing
@@ -233,6 +235,45 @@
       return '<button type="button" class="stg' + (on ? ' on' : '') + '" aria-pressed="' + (on ? 'true' : 'false') + '" data-s="' + t[0] + '">' + esc(t[1]) + ' <span class="n">' + sc[t[0]] + '</span></button>';
     }).join('');
     Array.prototype.forEach.call($('scn-stages').children, function (b) { b.onclick = function () { S.stage = b.getAttribute('data-s'); S.pageIdx = 0; S.pageKey = ''; draw(); }; });
+    // 11/12/2026 (Tanuj): clear every already-posted / repeat line in the dates, area and stage shown, in one go
+    var rep = [];
+    if (S.view !== 'done') S.caps.forEach(function (cap) { if (areaOk(cap)) rep = rep.concat(repeatLines(cap, true)); });
+    if (rep.length) {
+      var sure = S.repConfirm === '*', wrap = document.createElement('span');
+      wrap.style.cssText = 'display:inline-flex;gap:8px;margin-left:auto';
+      wrap.innerHTML = '<button type="button" class="btn sm' + (sure ? ' pri' : '') + '"' + (S.busy ? ' disabled' : '') + ' title="Lines already posted, likely repeats of an earlier line, and ruling runs that match a saved run. Set aside, not deleted: reopen any under All sheets.">' +
+        (sure ? 'Click again to set aside ' + rep.length : 'Set aside all ' + rep.length + ' already posted') + '</button>' + (sure ? '<button type="button" class="btn sm">Cancel</button>' : '');
+      wrap.children[0].onclick = function () { if (S.repConfirm === '*') { S.repConfirm = ''; clearRepeats(rep); } else { S.repConfirm = '*'; draw(); } };
+      if (wrap.children[1]) wrap.children[1].onclick = function () { S.repConfirm = ''; draw(); };
+      $('scn-stages').appendChild(wrap);
+    }
+  }
+  // Lines that do not need approving because the work is already in ERPNext: an exact posted match (S.dup), a likely repeat of an
+  // earlier line, or a ruling run that matches a saved run (not marked "It is a different run"). Held lines are left alone.
+  function repeatLines(cap, stageOnly) {
+    return cap.readings.filter(function (r) {
+      if (r.status !== 'Pending' || !r.data || r.data._hold) return false;
+      if (stageOnly && S.stage && stageOf(r) !== S.stage) return false;
+      return !!S.dup[r.name] || /^Likely repeat/.test(r.result || '') || !!(r.run_match && !r.run_match.kept);
+    });
+  }
+  function repeatReason(r) {
+    if (S.dup[r.name]) return 'Already posted as ' + S.dup[r.name];
+    if (r.run_match && !r.run_match.kept) return 'Already saved as ruling run ' + r.run_match.run + ' (' + (r.run_match.why || 'same run') + ')';
+    return 'Already captured: ' + String(r.result || '').replace(/^Likely repeat of /, '').split(':')[0] + ' (set aside as a repeat)';
+  }
+  function clearRepeats(rows) {
+    if (!rows.length || S.busy) return;
+    setBusy(true);
+    banner('Setting aside ' + rows.length + ' line' + (rows.length === 1 ? '' : 's') + ' already posted…', 'i');
+    var ch = Promise.resolve(), ok = 0, bad = 0;
+    rows.forEach(function (r) {
+      ch = ch.then(function () { return api('capture_reader', 'set_aside', { names: [r.name], reason: repeatReason(r) }).then(function () { ok++; }, function () { bad++; }); });
+    });
+    ch.then(function () {
+      S.busy = false;
+      return load(true).then(function () { banner(ok + ' line' + (ok === 1 ? '' : 's') + ' set aside as already posted.' + (bad ? ' ' + bad + ' could not be set aside.' : '') + ' Reopen any under All sheets.', bad ? 'e' : 'ok'); });
+    });
   }
   function showLine(r) { return (!S.stage || stageOf(r) === S.stage) && viewLine(r); }
   function viewLine(r) {
@@ -459,12 +500,66 @@
       (f.to ? '' : areaFields('scn-m-', f)) + '</div><div class="sacts"><button class="btn sm pri" data-a="move-go" data-pi="' + i + '"' + dis + '>Move photo</button><button class="btn sm" data-a="form-cancel"' + dis + '>Cancel</button></div></div>';
   }
   function formStation() { return S.form.area + (S.form.sub ? ' · ' + S.form.sub : ''); }
+  // 11/12/2026 (Tanuj): one button for the whole sheet, every photo and every stage. Lines already posted are set aside, not
+  // approved; near repeats ("Likely repeat", a ruling run that only looks like a saved one) and held lines stay for a person.
+  function wholePlan(cap) {
+    var pend = cap.readings.filter(function (r) { return r.status === 'Pending' && r.data && !r.data._hold; });
+    var posted = pend.filter(function (r) { return S.dup[r.name]; });
+    var check = pend.filter(function (r) { return !S.dup[r.name] && (/^(Changed since approval|Likely repeat)/.test(r.result || '') || (r.run_match && !r.run_match.kept)); });
+    var go = pend.filter(function (r) { return posted.indexOf(r) < 0 && check.indexOf(r) < 0; }).map(function (r, i) { return [r, i]; }).sort(function (a, b) {
+      var sa = stageRank(stageOf(a[0])), sb = stageRank(stageOf(b[0]));
+      if (sa !== sb) return sa - sb; // printing, folding, inserts, packing: each stage's stock is posted before the stage that uses it
+      return ((parseInt(a[0].photo_no, 10) || 1) - (parseInt(b[0].photo_no, 10) || 1)) || a[1] - b[1];
+    }).map(function (x) { return x[0]; });
+    var held = cap.readings.filter(function (r) { return r.status === 'Pending' && r.data && r.data._hold; }).length;
+    return { go: go, posted: posted, check: check, held: held };
+  }
+  function sheetRepBtn(cap) {
+    var n = repeatLines(cap, false).length;
+    if (!n) return '';
+    var sure = S.repConfirm === cap.name;
+    return '<button class="btn sm" data-a="clear-repeats"' + (S.busy ? ' disabled' : '') + ' title="Every photo of this sheet: lines already posted, likely repeats and ruling runs matching a saved run. Reopen any under All sheets.">' +
+      (sure ? 'Click again to set aside ' + n : 'Set aside ' + n + ' already posted') + '</button>' + (sure ? '<button class="btn sm" data-a="rep-cancel">Cancel</button>' : '');
+  }
+  function wholeBtn(cap) {
+    var p = wholePlan(cap);
+    if (!p.go.length && !p.posted.length) return '';
+    var sure = S.wholeConfirm === cap.name, bits = [];
+    if (p.posted.length) bits.push(p.posted.length + ' already posted will be set aside');
+    if (p.check.length) bits.push(p.check.length + ' possible repeat' + (p.check.length === 1 ? '' : 's') + ' left for you');
+    if (p.held) bits.push(p.held + ' on hold left as is');
+    var label = sure ? 'Click again to approve ' + p.go.length + ' line' + (p.go.length === 1 ? '' : 's') + (p.posted.length ? ' and set aside ' + p.posted.length : '')
+      : 'Approve whole sheet (' + p.go.length + ')';
+    return '<button class="btn sm pri" data-a="approve-whole"' + (S.busy ? ' disabled' : '') + ' title="' + esc('Every photo of this sheet, all stages. ' + (bits.join('; ') || 'Nothing is left out.')) + '">' + esc(label) + '</button>' +
+      (sure ? '<button class="btn sm" data-a="whole-cancel">Cancel</button>' : '');
+  }
+  function approveWhole(cap) {
+    var p = wholePlan(cap);
+    S.wholeConfirm = '';
+    if (S.busy) return;
+    var ch = Promise.resolve(), asideN = 0;
+    if (p.posted.length && TEST) banner('Practice: ' + p.posted.length + ' already posted line(s) would be set aside.', 'i');
+    if (p.posted.length && !TEST) {
+      setBusy(true);
+      banner('Setting aside ' + p.posted.length + ' line' + (p.posted.length === 1 ? '' : 's') + ' already posted…', 'i');
+      p.posted.forEach(function (x) { ch = ch.then(function () { return api('capture_reader', 'set_aside', { names: [x.name], reason: 'Already posted as ' + S.dup[x.name] + ' (whole sheet approve)' }).then(function () { asideN++; }); }); });
+      ch = ch.then(function () { S.busy = false; }, function (err) { S.busy = false; throw err; });
+    }
+    ch.then(function () {
+      if (p.go.length) return approve(p.go);
+      return load(true).then(function () { banner(asideN + ' already posted line' + (asideN === 1 ? '' : 's') + ' set aside. Nothing else to approve on this sheet.', 'ok'); });
+    }).catch(function (err) { S.busy = false; load(true).then(function () { banner('Stopped: ' + err.message, 'e'); }); });
+  }
+  // 18/12/2026 (Tanuj): the three approve buttons (clean lines, all on this photo, whole sheet) sit at the top AND the bottom of each sheet
+  function approveBtns(cap, pend) {
+    return (cleanN(pend) && cleanN(pend) < pend.length ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.filter(isClean).map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + ' title="Lines the reader is sure of, with no doubts, no duplicate and no failed check. The rest stay for line-by-line review.">Approve ' + cleanN(pend) + ' clean lines</button>' : '') + (pend.length > 1 ? '<button class="btn sm' + (cleanN(pend) < pend.length ? '' : ' pri') + '" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + wholeBtn(cap);
+  }
   function capHtml(cap, only) {
     var onPhoto = function (r) { if (only == null) return true; var p = (parseInt(r.photo_no, 10) || 1) - 1; if (p < 0 || p >= Math.max(cap.photos.length, 1)) p = 0; return p === only; };
     var lines = cap.readings.filter(showLine), pend = cap.readings.filter(function (r) { return r.status === 'Pending' && !r.data._hold && onPhoto(r) && (!S.stage || stageOf(r) === S.stage); }), dups = pend.filter(function (r) { return S.dup[r.name]; });
     var h = '<div class="cap" data-c="' + esc(cap.name) + '"><div class="caphead"><span class="ttl">' + esc(cap.station) + '</span>' +
       '<span class="meta">' + esc(dmy(cap.date)) + ' · ' + esc(cap.shift) + ' · sent by ' + esc(cap.sent_by) + ' · <a class="mono" href="/app/daily-production-capture/' + esc(cap.name) + '" target="_blank" rel="noopener">' + esc(cap.name) + '</a></span>' +
-      readPill(cap) + '<span class="sp"></span>' + '<button class="btn sm" data-a="edit-sheet"' + (S.busy ? ' disabled' : '') + ' aria-expanded="' + (S.editCap === cap.name ? 'true' : 'false') + '">Sheet details</button>' + (dups.length ? '<button class="btn sm" data-a="clear-dups" data-names="' + esc(dups.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Set aside ' + dups.length + ' already posted</button>' : '') + (cleanN(pend) && cleanN(pend) < pend.length ? '<button class="btn sm pri" data-a="approve-all" data-names="' + esc(pend.filter(isClean).map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + ' title="Lines the reader is sure of, with no doubts, no duplicate and no failed check. The rest stay for line-by-line review.">Approve ' + cleanN(pend) + ' clean lines</button>' : '') + (pend.length > 1 ? '<button class="btn sm' + (cleanN(pend) < pend.length ? '' : ' pri') + '" data-a="approve-all" data-names="' + esc(pend.map(function (r) { return r.name; }).join(',')) + '"' + (S.busy ? ' disabled' : '') + '>Approve all ' + pend.length + ' on this photo</button>' : '') + '</div>';
+      readPill(cap) + '<span class="sp"></span>' + '<button class="btn sm" data-a="edit-sheet"' + (S.busy ? ' disabled' : '') + ' aria-expanded="' + (S.editCap === cap.name ? 'true' : 'false') + '">Sheet details</button>' + sheetRepBtn(cap) + approveBtns(cap, pend) + '</div>';
     if (S.editCap === cap.name) h += sheetPanel(cap);
     if (cap.read_note) h += '<div class="res" style="padding:8px 16px 0;margin:0">' + esc(cap.read_note) + '</div>';
     // one block per photo: the photo, then the lines read from it, so the right page is always above its lines
@@ -486,6 +581,8 @@
       } else h += '<div class="empty">No photo.</div>';
       h += '</div><div class="lines">' + (g.length ? g.map(lineHtml).join('') : lines.length ? '<div class="empty">No lines from this photo in this view.</div>' : '<div class="empty">' + (cap.readings.length ? 'No lines in this view.' : cap.read_status === 'Failed' ? 'The reader could not read this sheet. It will not retry by itself.' : cap.read_status ? 'The reader found no lines for these dates on this sheet.' : old(cap) ? 'This sheet was sent before the reader started (' + dmy(S.since) + ') and was entered by hand.' : 'Not read yet. The reader checks for new sheets every few minutes.') + '</div>') + '</div></div>';
     });
+    var foot = shown ? approveBtns(cap, pend) : '';
+    if (foot) h += '<div class="capfoot">' + foot + '</div>';
     h += '</div>';
     return h;
   }
@@ -535,6 +632,7 @@
       if (el) { window.scrollBy(0, el.getBoundingClientRect().top - marks[mi].top); put = true; }
     }
     if (!put && marks.length) window.scrollTo(0, y0);
+    phoneBar();
   }
   // The piece of the photo a line was read from. The reader keeps where each line sits ("top,bottom" out of 1000 on the upright photo).
   var IMG = {};
@@ -824,6 +922,10 @@
       ch.catch(function (err) { banner(err.message, 'e'); }).then(function () { S.busy = false; return load(true); });
       return;
     }
+    if (a === 'clear-repeats') { if (S.repConfirm === cap.name) { S.repConfirm = ''; clearRepeats(repeatLines(cap, false)); } else { S.repConfirm = cap.name; draw(); } return; }
+    if (a === 'rep-cancel') { S.repConfirm = ''; draw(); return; }
+    if (a === 'approve-whole') { if (S.wholeConfirm === cap.name) approveWhole(cap); else { S.wholeConfirm = cap.name; draw(); } return; }
+    if (a === 'whole-cancel') { S.wholeConfirm = ''; draw(); return; }
     if (a === 'approve-all') { var want = (b.getAttribute('data-names') || '').split(','); approve(cap.readings.filter(function (x) { return x.status === 'Pending' && !x.data._hold && want.indexOf(x.name) >= 0; })); return; }
     if (!r || S.busy) return;
     if (a === 'approve') approve([r]);
@@ -853,6 +955,52 @@
     if (!line || !line.getAttribute('data-n')) return;
     S.activeLine = line.getAttribute('data-n');
     Array.prototype.forEach.call(document.querySelectorAll('#scn-list .line[data-n]'), function (el) { el.classList.toggle('cur', el === line); });
+    phoneBar();
+  }
+  // bring a line into view just under the photo, which stays pinned at the top of the screen
+  function goLine(line) {
+    selectLine(line); line.focus({ preventScroll: true });
+    var photo = document.querySelector('#scn-list .photo');
+    var inset = photo ? photo.getBoundingClientRect().height : 0;
+    window.scrollBy(0, line.getBoundingClientRect().top - inset - 12);
+  }
+  // lines on this photo that can still be approved, in the order shown
+  function openLines() {
+    return Array.prototype.filter.call(document.querySelectorAll('#scn-list .line[data-n]'), function (el) { return !!el.querySelector('[data-a="approve"]'); });
+  }
+  // the bar at the bottom of a phone screen: previous line, reject, approve, next line. Past the last line it goes to the next photo.
+  function phoneBar() {
+    var bar = $('scn-phonebar');
+    if (!bar || !PHONE.matches) return;
+    var lines = openLines(), cur = lines.filter(function (el) { return el.getAttribute('data-n') === S.activeLine; })[0];
+    if (!cur && lines.length) {   // the selected line was approved or rejected: the one that took its place becomes the selected line
+      cur = lines[Math.max(0, Math.min(S.lineIdx || 0, lines.length - 1))];
+      S.activeLine = cur.getAttribute('data-n');
+      Array.prototype.forEach.call(document.querySelectorAll('#scn-list .line[data-n]'), function (el) { el.classList.toggle('cur', el === cur); });
+    }
+    var i = cur ? lines.indexOf(cur) : -1, np = (S.pages || []).length, pg = np ? ' · photo ' + (S.pageIdx + 1) + ' of ' + np : '';
+    if (i >= 0) S.lineIdx = i;
+    var off = function (x) { return S.busy || x ? ' disabled' : ''; }, r = cur && find(cur.getAttribute('data-n'));
+    var lastPhoto = !np || S.pageIdx >= np - 1, firstPhoto = !np || S.pageIdx <= 0;
+    // the sheet's approve buttons (clean lines, all on this photo) repeated on the bar, so they are under the thumb too
+    var bulk = Array.prototype.slice.call(document.querySelectorAll('#scn-list .caphead [data-a^="approve"]'));
+    bar.innerHTML = (bulk.length ? '<div class="bulk">' + bulk.map(function (x, k) { return '<button class="btn' + (x.classList.contains('pri') ? ' pri' : '') + '" type="button" data-pb="bulk" data-k="' + k + '"' + off(x.disabled) + '>' + esc(x.textContent.replace(/ lines?\b/, '').replace(/ on this photo$/, '')) + '</button>'; }).join('') + '</div>' : '') +
+      '<div class="pos">' + (cur ? 'Line ' + (i + 1) + ' of ' + lines.length + (r ? ' · ' + esc(KIND[r.target] || '') : '') : 'No lines left to check on this photo') + pg + '</div>' +
+      '<button class="btn" type="button" data-pb="prev" aria-label="Previous line"' + off(i <= 0 && firstPhoto) + '>&#8249;</button>' +
+      '<button class="btn no" type="button" data-pb="reject"' + off(!cur) + '>Reject</button>' +
+      (cur ? '<button class="btn ok" type="button" data-pb="approve"' + off(false) + '>Approve</button>' : '<button class="btn pri" type="button" data-pb="next"' + off(lastPhoto) + '>Next photo &#8250;</button>') +
+      '<button class="btn" type="button" data-pb="next" aria-label="Next line"' + off((i < 0 || i >= lines.length - 1) && lastPhoto) + '>&#8250;</button>';
+  }
+  function onPhoneBar(e) {
+    var b = e.target.closest && e.target.closest('[data-pb]');
+    if (!b || b.disabled || S.busy) return;
+    var a = b.getAttribute('data-pb'), lines = openLines(), cur = lines.filter(function (el) { return el.getAttribute('data-n') === S.activeLine; })[0], i = cur ? lines.indexOf(cur) : -1;
+    if (a === 'bulk') { var bb = document.querySelectorAll('#scn-list .caphead [data-a^="approve"]')[parseInt(b.getAttribute('data-k'), 10) || 0]; if (bb && !bb.disabled) bb.click(); return; }
+    if (a === 'approve' || a === 'reject') { var btn = cur && cur.querySelector('[data-a="' + a + '"]'); if (btn && !btn.disabled) btn.click(); return; }
+    var j = a === 'next' ? i + 1 : i - 1;
+    if (i >= 0 && j >= 0 && j < lines.length) { goLine(lines[j]); return; }
+    S.lineIdx = a === 'next' ? 0 : 1e9; S.activeLine = '';
+    goPage(S.pageIdx + (a === 'next' ? 1 : -1));
   }
   function onFocus(e) { selectLine(e.target.closest && e.target.closest('.line[data-n]')); }
   function onKey(e) {
@@ -864,11 +1012,7 @@
     if (!e.shiftKey && (key === 'j' || key === 'k')) {
       if (!lines.length) return;
       var index = current ? lines.indexOf(current) + (key === 'j' ? 1 : -1) : 0;
-      var next = lines[Math.max(0, Math.min(index, lines.length - 1))];
-      selectLine(next); next.focus({ preventScroll: true });
-      var photo = document.querySelector('#scn-list .photo');
-      var inset = photo ? photo.getBoundingClientRect().height : 0;
-      window.scrollBy(0, next.getBoundingClientRect().top - inset - 12);
+      goLine(lines[Math.max(0, Math.min(index, lines.length - 1))]);
       e.preventDefault();
     } else if (!e.shiftKey && (key === 'arrowleft' || key === 'arrowright')) {
       goPage(S.pageIdx + (key === 'arrowright' ? 1 : -1)); e.preventDefault();
@@ -925,9 +1069,11 @@
     list.addEventListener('click', function (e) { onFocus(e); onClick(e); });
     $('scn').addEventListener('keydown', onKey);
     list.addEventListener('focusin', onFocus);
+    $('scn-phonebar').addEventListener('click', onPhoneBar);
+    if (PHONE.addEventListener) PHONE.addEventListener('change', phoneBar);
     load().then(lookLoad);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 
-/* SCAN_BUILD:1796371440868 */
+/* SCAN_BUILD:1797582871369 */

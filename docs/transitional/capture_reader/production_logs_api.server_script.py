@@ -5,7 +5,8 @@
 # (test_post writes everything, then throws so nothing is kept; ruling_approve with test=1 does the same)
 # Sandbox rules (safe_exec): no imports, no names starting with "_", no "x[k] += 1", no tuple-unpacking assignment.
 
-STORES = "Stores - VCL"
+STORES = "Work In Progress - VCL"  # Tanuj 18/12/2026: book stock (covers, folds, inserts) posts to WIP; was "Stores - VCL", renamed to "Ink Room - VCL" on 14/12
+CARTON_WH = "Ink Room - VCL"  # empty cartons are bought stock and still sit in the old store
 MEZZ = "Warehouse 5 - Mezzanine - VCL"
 FG = "Finished Goods - VCL"
 COMPANY = "Vimit Converters Limited"
@@ -573,12 +574,12 @@ def plan_rows(rows):
                 if cartons:
                     res["warnings"].append("School books: empty cartons are not taken out of stock on this entry.")
             elif carton and cartons and frappe.db.get_value("Item", carton, "disabled") == 0:
-                chave = stock(S, carton, STORES)
+                chave = stock(S, carton, CARTON_WH)
                 if cartons > chave:
                     res["warnings"].append("Only " + fmt(chave) + " empty cartons " + carton + " in stock: cartons are NOT taken out on this entry.")
                 else:
                     S[carton] = chave - cartons
-                    lines.append({"item_code": carton, "qty": cartons, "s_warehouse": STORES})
+                    lines.append({"item_code": carton, "qty": cartons, "s_warehouse": CARTON_WH})
             elif cartons:
                 res["warnings"].append("Carton item for " + size + " " + brand + " is disabled or missing: empty cartons not taken out.")
             S[pack_ins] = have - sets
