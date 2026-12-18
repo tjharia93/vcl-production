@@ -883,7 +883,10 @@
     if (i >= 0) S.lineIdx = i;
     var off = function (x) { return S.busy || x ? ' disabled' : ''; }, r = cur && find(cur.getAttribute('data-n'));
     var lastPhoto = !np || S.pageIdx >= np - 1, firstPhoto = !np || S.pageIdx <= 0;
-    bar.innerHTML = '<div class="pos">' + (cur ? 'Line ' + (i + 1) + ' of ' + lines.length + (r ? ' · ' + esc(KIND[r.target] || '') : '') : 'No lines left to check on this photo') + pg + '</div>' +
+    // the sheet's approve buttons (clean lines, all on this photo) repeated on the bar, so they are under the thumb too
+    var bulk = Array.prototype.slice.call(document.querySelectorAll('#scn-list .caphead [data-a^="approve"]'));
+    bar.innerHTML = (bulk.length ? '<div class="bulk">' + bulk.map(function (x, k) { return '<button class="btn' + (x.classList.contains('pri') ? ' pri' : '') + '" type="button" data-pb="bulk" data-k="' + k + '"' + off(x.disabled) + '>' + esc(x.textContent.replace(/ lines?\b/, '').replace(/ on this photo$/, '')) + '</button>'; }).join('') + '</div>' : '') +
+      '<div class="pos">' + (cur ? 'Line ' + (i + 1) + ' of ' + lines.length + (r ? ' · ' + esc(KIND[r.target] || '') : '') : 'No lines left to check on this photo') + pg + '</div>' +
       '<button class="btn" type="button" data-pb="prev" aria-label="Previous line"' + off(i <= 0 && firstPhoto) + '>&#8249;</button>' +
       '<button class="btn no" type="button" data-pb="reject"' + off(!cur) + '>Reject</button>' +
       (cur ? '<button class="btn ok" type="button" data-pb="approve"' + off(false) + '>Approve</button>' : '<button class="btn pri" type="button" data-pb="next"' + off(lastPhoto) + '>Next photo &#8250;</button>') +
@@ -893,6 +896,7 @@
     var b = e.target.closest && e.target.closest('[data-pb]');
     if (!b || b.disabled || S.busy) return;
     var a = b.getAttribute('data-pb'), lines = openLines(), cur = lines.filter(function (el) { return el.getAttribute('data-n') === S.activeLine; })[0], i = cur ? lines.indexOf(cur) : -1;
+    if (a === 'bulk') { var bb = document.querySelectorAll('#scn-list .caphead [data-a^="approve"]')[parseInt(b.getAttribute('data-k'), 10) || 0]; if (bb && !bb.disabled) bb.click(); return; }
     if (a === 'approve' || a === 'reject') { var btn = cur && cur.querySelector('[data-a="' + a + '"]'); if (btn && !btn.disabled) btn.click(); return; }
     var j = a === 'next' ? i + 1 : i - 1;
     if (i >= 0 && j >= 0 && j < lines.length) { goLine(lines[j]); return; }
