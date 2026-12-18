@@ -269,25 +269,63 @@ def figures(target, d):
 def captured_before(target, date, shift, d, capture, before):
     """[status, note] when this line was already captured on another photo; [] when it is new.
     status "Duplicate" = same figures; "Changed" = same line, different figures."""
+    # 18/12/2026 (Tanuj): books run across days, so a later photo shows earlier days again and the reader can read the
+    # repeat with a different SHIFT (Mary's Friday day came back as night) or with NO NAME (some of Matha's lines), and the
+    # page can carry a day either side. So, for exercise-book lines:
+    #   same date, same book and figures, same name OR a blank name on either side, ANY shift  -> Duplicate (filed).
+    #   date one day either side, same book, figures and name (or blank)                       -> Likely repeat (one tap).
+    # A different shift with DIFFERENT figures is separate work (day vs night), never "Changed". Checked on 04-17/12/2026
+    # readings: 46 of the lines Tanuj rejected by hand would have been filed, and no approved line would have been touched.
     if target not in QTY_FIELDS:
         return []
-    f = [["target", "=", target], ["production_date", "=", date], ["capture", "!=", capture], ["status", "in", ["Approved", "Pending"]]]
+    eb = target.startswith("eb_")
+    if eb and date:
+        f = [["target", "=", target], ["production_date", "between", [str(frappe.utils.add_days(date, -1)), str(frappe.utils.add_days(date, 1))]],
+             ["capture", "!=", capture], ["status", "in", ["Approved", "Pending"]]]
+    else:
+        f = [["target", "=", target], ["production_date", "=", date], ["capture", "!=", capture], ["status", "in", ["Approved", "Pending"]]]
     if before:
         f.append(["creation", "<", before])
     changed = []
     likely = []
-    for o in frappe.get_all(READ, filters=f, fields=["name", "capture", "status", "data", "result", "shift"], order_by="creation asc", limit_page_length=300):
+    for o in frappe.get_all(READ, filters=f, fields=["name", "capture", "status", "data", "result", "shift", "production_date"], order_by="creation asc", limit_page_length=300):
         od = jload(o.data, {})
         if txt(od.get("_hold")):
+            continue
+        fig = figures(target, d)
+        same_fig = bool(fig) and fig[0] > 0 and fig == figures(target, od)
+        if eb:
+            same_day = str(o.production_date)[:10] == date
+            book = eb_group(d) != "" and eb_group(d) == eb_group(od)
+            na = first_word(d.get("name"))
+            nb = first_word(od.get("name"))
+            if target in ["eb_printing", "eb_transfers"]:
+                who = same_line(target, d, od)
+            else:
+                who = (na == "" or nb == "" or na == nb)
+            if book and who and same_fig:
+                if same_day:
+                    if o.status == "Pending" and str(o.result or "").startswith("Changed since approval"):
+                        continue
+                    how = "" if (not shift or not o.shift or o.shift == shift) and na != "" else " (read here with a different shift or no name)"
+                    return ["Duplicate", "Already captured as " + o.name + " on " + o.capture + " (" + o.status + ")" + how + ". Set aside when read."]
+                if not likely:
+                    likely = ["Likely", "Likely repeat of " + o.name + " on " + o.capture + " (" + o.status + "): same book, figures and name, dated " + str(o.production_date)[:10] + ". Set it aside if it is the same line."]
+                continue
+            if not same_day or not same_line(target, d, od) or (shift and o.shift and o.shift != shift):
+                continue
+            if o.status == "Approved" and not changed and not same_fig:
+                was = ", ".join([k + " " + txt(od.get(k)) for k in QTY_FIELDS[target]])
+                now = ", ".join([k + " " + txt(d.get(k)) for k in QTY_FIELDS[target]])
+                changed = ["Changed", "Changed since approval: " + o.name + " on " + o.capture + " had " + was + "; this photo reads " + now + ". A correction, or a misread?"]
             continue
         if not same_line(target, d, od) or (shift and o.shift and o.shift != shift):
             # 07/12/2026 (photo audit): re-reads of the same line often differ on operator, customer, job text, machine left
             # blank, or the book read differently. Same kind, date and figures (machine only when both have one) is a LIKELY
             # repeat: it waits with a note and a one-tap "Set aside as repeat"; never filed automatically.
-            fig = figures(target, d)
             ma = txt(d.get("machine")).lower()
             mb = txt(od.get("machine")).lower()
-            if not likely and fig and fig[0] > 0 and fig == figures(target, od) and (not ma or not mb or ma == mb):
+            if not likely and same_fig and (not ma or not mb or ma == mb):
                 likely = ["Likely", "Likely repeat of " + o.name + " on " + o.capture + " (" + o.status + "): same kind, date and figures. Set it aside if it is the same line."]
             continue
         if figures(target, d) == figures(target, od):
