@@ -53,9 +53,6 @@ def after_install():
 	add_release_hold_reasons.execute()
 	from production_log.job_card_tracking import cps_first_order_price
 	cps_first_order_price.after_migrate()
-	# Printed computer paper pop-up fields on Item (Production Spec tab).
-	from production_log.job_card_tracking import printed_cp
-	printed_cp.ensure_custom_fields()
 
 	frappe.msgprint(
 		"Production Log installed. "
@@ -93,10 +90,7 @@ def after_migrate():
 	# migrate until the migration authority is set and every spec is stamped.
 	from production_log.job_card_tracking import cps_lifecycle
 	cps_lifecycle.after_migrate()
-	# Printed computer paper pop-up fields on Item. Runs here too: the
-	# site already has the app installed, so after_install never fires on it.
-	from production_log.job_card_tracking import printed_cp
-	printed_cp.ensure_custom_fields()
+	# The printed computer paper Item fields are made by the sales backend now (vcl_sales after_migrate).
 	# Both v11_0 patches return early when their schema is absent at patch time
 	# (post_model_sync on a first deploy is fine, but a stamped-not-run install
 	# is not). Re-running them here is the retry path; both are idempotent.
