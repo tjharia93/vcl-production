@@ -2,6 +2,8 @@ import frappe
 from frappe.model.document import Document
 from frappe.utils import cint, flt
 
+from production_log.job_card_tracking.die_press_rules import press_from_die_number
+
 # Gear tooth pitch: 1/8" = 3.175 mm. Cylinder repeat = teeth × pitch.
 TOOTH_PITCH_MM = 3.175
 
@@ -22,6 +24,7 @@ class Dies(Document):
 		self.validate_dimensions()
 		self.set_die_name()
 		self.set_setup_status()
+		self.set_press()
 
 	def validate_dimensions(self):
 		"""Validate that length and width are positive values."""
@@ -49,6 +52,11 @@ class Dies(Document):
 			self.length, self.width, self.across_ups, self.round_ups, self.teeth
 		)
 
+
+	def set_press(self):
+		"""Fill Press from a KDO-/PRO- die number when it is left empty."""
+		if self.meta.has_field("press") and not self.press:
+			self.press = press_from_die_number(self.die_number)
 
 	def set_setup_status(self):
 		"""Derive Setup Status so the list can be filtered on it.

@@ -195,3 +195,4 @@ production_log.patches.v11_0.add_cps_gate_settings
 production_log.patches.v11_0.seed_cps_approval
 production_log.patches.v11_0.migrate_vat_inclusive_rows
 production_log.patches.v11_0.add_release_hold_reasons
+production_log.patches.v11_1.fill_die_press

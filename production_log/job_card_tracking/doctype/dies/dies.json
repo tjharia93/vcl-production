@@ -10,6 +10,7 @@
  "field_order": [
   "naming_series",
   "die_number",
+  "press",
   "die_size",
   "basic_details_section",
   "length",
@@ -41,7 +42,17 @@
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Die Number",
-   "read_only": 1
+   "read_only": 1,
+   "description": "Press prefix + number on the die register, e.g. KDO-23 or PRO-22."
+  },
+  {
+   "fieldname": "press",
+   "fieldtype": "Select",
+   "label": "Press",
+   "options": "\nKDO\nProfeteer",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "description": "The press this die runs on. Die numbers restart per press, so KDO-23 and PRO-23 are different dies."
   },
   {
    "fieldname": "die_size",
@@ -135,7 +146,7 @@
   }
  ],
  "links": [],
- "modified": "2026-03-31 00:00:00.000000",
+ "modified": "2026-12-19 08:49:15.000000",
  "modified_by": "Administrator",
  "module": "Job Card Tracking",
  "name": "Dies",
