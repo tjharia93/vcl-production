@@ -53,6 +53,9 @@ def after_install():
 	add_release_hold_reasons.execute()
 	from production_log.job_card_tracking import cps_first_order_price
 	cps_first_order_price.after_migrate()
+	# Printed computer paper pop-up fields on Item (Production Spec tab).
+	from production_log.job_card_tracking import printed_cp
+	printed_cp.ensure_custom_fields()
 
 	frappe.msgprint(
 		"Production Log installed. "

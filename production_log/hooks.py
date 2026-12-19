@@ -111,7 +111,9 @@ after_migrate = "production_log.install.after_migrate"
 # so_spec_control on save and submit — and both are inert on a site where the
 # custom fields have not landed yet.
 doctype_js = {
-	"Sales Order": "public/js/sales_order_cps.js",
+	"Sales Order": ["public/js/sales_order_cps.js", "public/js/printed_cp_item.js"],
+	# Printed computer paper pop-up (Tanuj 19/12/2026): new Item, not a CPS.
+	"Quotation": "public/js/printed_cp_item.js",
 	"Item": "public/js/item_cps.js",
 }
 
