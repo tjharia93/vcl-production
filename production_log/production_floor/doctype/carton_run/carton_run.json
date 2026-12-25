@@ -1,0 +1,186 @@
+{
+ "actions": [],
+ "creation": "2026-12-25 09:00:00.000000",
+ "custom": 0,
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "workstation",
+  "machine_no",
+  "job_type",
+  "job",
+  "job_label",
+  "operator",
+  "cb1",
+  "plan_qty",
+  "good_qty",
+  "good_counted",
+  "waste_qty",
+  "waste_counted",
+  "uom",
+  "sb1",
+  "status",
+  "start_time",
+  "end_time",
+  "cb2",
+  "run_minutes",
+  "stop_minutes",
+  "reason",
+  "material_ready",
+  "note",
+  "daily_row"
+ ],
+ "fields": [
+  {
+   "fieldname": "workstation",
+   "fieldtype": "Link",
+   "label": "Workstation",
+   "options": "VCL Production Machine",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "machine_no",
+   "fieldtype": "Data",
+   "label": "Machine no."
+  },
+  {
+   "fieldname": "job_type",
+   "fieldtype": "Link",
+   "label": "Job type",
+   "options": "DocType",
+   "reqd": 1
+  },
+  {
+   "fieldname": "job",
+   "fieldtype": "Dynamic Link",
+   "label": "Job card",
+   "options": "job_type",
+   "reqd": 1,
+   "in_list_view": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "job_label",
+   "fieldtype": "Data",
+   "label": "Job"
+  },
+  {
+   "fieldname": "operator",
+   "fieldtype": "Data",
+   "label": "Operator"
+  },
+  {
+   "fieldname": "cb1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "plan_qty",
+   "fieldtype": "Float",
+   "label": "Plan",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "good_qty",
+   "fieldtype": "Float",
+   "label": "Good output",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "good_counted",
+   "fieldtype": "Check",
+   "label": "Good output counted"
+  },
+  {
+   "fieldname": "waste_qty",
+   "fieldtype": "Float",
+   "label": "Waste",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "waste_counted",
+   "fieldtype": "Check",
+   "label": "Waste counted"
+  },
+  {
+   "fieldname": "uom",
+   "fieldtype": "Select",
+   "label": "Unit",
+   "options": "pcs\nsheets\nmetres\nkg\ncartons\nreels",
+   "default": "pcs"
+  },
+  {
+   "fieldname": "sb1",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Planned\nRunning\nStopped\nDone\nPart done\nNot run",
+   "default": "Planned",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "start_time",
+   "fieldtype": "Datetime",
+   "label": "Started"
+  },
+  {
+   "fieldname": "end_time",
+   "fieldtype": "Datetime",
+   "label": "Finished"
+  },
+  {
+   "fieldname": "cb2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "run_minutes",
+   "fieldtype": "Int",
+   "label": "Run time (min)"
+  },
+  {
+   "fieldname": "stop_minutes",
+   "fieldtype": "Int",
+   "label": "Stopped (min)"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "label": "Reason not run"
+  },
+  {
+   "fieldname": "material_ready",
+   "fieldtype": "Select",
+   "label": "Material ready",
+   "options": "\nY\nN"
+  },
+  {
+   "fieldname": "note",
+   "fieldtype": "Small Text",
+   "label": "Note"
+  },
+  {
+   "fieldname": "daily_row",
+   "fieldtype": "Data",
+   "label": "Row on the daily record",
+   "hidden": 1,
+   "no_copy": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-25 09:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Production Floor",
+ "name": "Carton Run",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

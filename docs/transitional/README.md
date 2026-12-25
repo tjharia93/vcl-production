@@ -16,6 +16,7 @@ but the site, and rebuilding from this app would not have reproduced them.
 |---|---|---|---|
 | `cps_revise.server_script.py` | Server Script `CPS Revise (in-place, versioned)` | `production_log.job_card_tracking.cps_revise.revise` | patch `v9_7` |
 | `capture_report/daily_capture_report.server_script.py` | Server Scripts `Capture Daily Report` (10:00 EAT email) and `Capture Daily Report Preview` | the capture flow moving into the app | not yet |
+| built by `scripts/transitional/build_carton_sheet.py`, not copied here | Server Scripts `VCL Carton Sheet`, `VCL Carton Sheet Key`, `VCL Carton Sheet Validate`; Client Scripts `VCL Carton Sheet Form`, `VCL Carton Sheet List`; custom DocTypes `Carton Day Sheet`, `Carton Run`, `Carton Stop`, `Carton Queue Count` | `production_log.production_floor.carton_sheet` and the DocTypes in `production_floor` | by hand, right after the migrate: delete the five scripts. The DocTypes become standard and keep their records |
 
 ## cps_revise.server_script.py
 

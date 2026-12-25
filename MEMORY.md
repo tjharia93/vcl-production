@@ -16,6 +16,10 @@ Last updated: **2026-10-28** (stores receiving merged to main; machine made opti
 - `PROJECT_STATUS.md`, `BLOCKERS.md`, `DECISIONS.md`, `NEXT_ACTIONS.md` are a PMO pass of 07/06. Stale.
 
 ## What happened in dev
+- 2026-12-25 Carton Day Sheet (`carton_sheet.py`, four DocTypes): the Carton daily paper sheet on a phone. One API
+  method, `carton_sheet.api`; the form is never saved by the client. The live site runs generated Server and Client
+  Scripts until this is deployed: `scripts/transitional/build_carton_sheet.py`. After deploy + migrate, delete the
+  live scripts named `VCL Carton Sheet*`. Needs a migrate.
 - 2026-10-28 Stores receipt: machine optional; an open receipt is found by weigher and day; a job card
   can be set at the start or later with `set_job_card` (Tanuj, 28 Oct).
 - 2026-10-28 Merged `feat/stores-receiving`: VCL Stores Receipt, VCL Stores Receipt Carton, VCL Carton
