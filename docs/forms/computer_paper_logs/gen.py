@@ -51,17 +51,17 @@ def done(r):
 # key, heading, width in mm (279 with the row number), cell, css class
 COLS = [
     ("job", "JOB<br><small>A, B</small>", 7, num("job", 1), ""),
-    ("jc", "JOB CARD<br>No.", 21, num("jc", 4), ""),
-    ("cust", "CUSTOMER", 29, words("cust"), ""),
+    ("jc", "JOB CARD<br>No.", 20.5, num("jc", 4), ""),
+    ("cust", "CUSTOMER", 27, words("cust"), ""),
     ("size", "SIZE", 19, words("size"), ""),
     ("paper", "PAPER<br><small>type &nbsp;+ colour</small>", 22.5, paper, ""),
-    ("gsm", "GSM", 17, num("gsm", 3), ""),
-    ("reel", "REEL ID<br><small>last 4 digits</small>", 20.5, num("reel", 4), ""),
+    ("gsm", "GSM", 16.5, num("gsm", 3), ""),
+    ("reel", "REEL ID<br><small>last 5 digits</small>", 25, num("reel", 5), ""),
     ("kgin", "KG IN", 16.5, num("kg", 3), ""),
     ("kgleft", "KG<br>LEFT", 17, num("left", 3), ""),
-    ("start", "START<br><small>time</small>", 24, time("start"), ""),
-    ("end", "END<br><small>time</small>", 24, time("end"), ""),
-    ("detail", None, 21.5, num("detail", 4), ""),
+    ("start", "START<br><small>time</small>", 23.5, time("start"), ""),
+    ("end", "END<br><small>time</small>", 23.5, time("end"), ""),
+    ("detail", None, 21, num("detail", 4), ""),
     ("out", None, 17, num("out", 3), ""),
     ("done", "JOB<br>FINISHED", 16, done, "done"),
 ]
@@ -71,7 +71,7 @@ JOB = "<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp
 LETTER = JOB + "<b>One row for each reel on the machine</b>, all with the job's letter. "
 FIRST = "<br><b>Every row:</b> job letter, paper, GSM, reel ID, kg in, kg left%s. &nbsp; <b>First row of the job only:</b> job card No., customer, size, %sjob finished."
 CODES = "<b>Paper</b> &rarr; CB, CFB, CF, BND bond, MAN manila. &nbsp; <b>Colour</b> &rarr; W white, Y yellow, P pink, G green, B blue. &nbsp; "
-REEL = "<b>Reel ID</b> &rarr; VCL-RL-2026-0<b>1535</b>, write 1535. &nbsp; <b>Reel already on the machine</b> &rarr; write its ID again, kg in = kg left from before. &nbsp; <b>Reel finished</b> &rarr; kg left 0.<br>"
+REEL = "<b>Reel ID</b> &rarr; VCL-RL-2026-<b>01535</b>, write 01535. &nbsp; <b>Reel already on the machine</b> &rarr; write its ID again, kg in = kg left from before. &nbsp; <b>Reel finished</b> &rarr; kg left 0.<br>"
 COMMON = "<b>Stock for store</b> &rarr; job card 0000, customer STORE. &nbsp; Whole kg only. &nbsp; No ditto marks."
 
 MACHINES = [
@@ -80,37 +80,37 @@ MACHINES = [
          top=LETTER + FIRST % ("", "times, "),
          bottom=REEL + CODES + "<br><b>2000 &times; 5</b> &rarr; sheets per lot 2000, lots 5, once for each paper, on its first reel. &nbsp; " + COMMON,
          date="221226", op="David / Nganga", rows=[
-            dict(job="A", jc="118", cust="Uniscope", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1502", kg="82", left="47", start="08:10", end="16:30", detail="2000", out="4", done="N"),
-            dict(job="A", paper="CFB", col="G", gsm="50", reel="1488", kg="20", left="0", detail="2000", out="4"),
-            dict(job="A", paper="CFB", col="G", gsm="50", reel="1535", kg="80", left="66"),
-            dict(job="A", paper="CF", col="Y", gsm="55", reel="1497", kg="102", left="69", detail="2000", out="4")]),
+            dict(job="A", jc="118", cust="Uniscope", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="01502", kg="82", left="47", start="08:10", end="16:30", detail="2000", out="4", done="N"),
+            dict(job="A", paper="CFB", col="G", gsm="50", reel="01488", kg="20", left="0", detail="2000", out="4"),
+            dict(job="A", paper="CFB", col="G", gsm="50", reel="01535", kg="80", left="66"),
+            dict(job="A", paper="CF", col="Y", gsm="55", reel="01497", kg="102", left="69", detail="2000", out="4")]),
     dict(code="CP-M3", name="M3",
          size="SIZE<br><small>mm &times; metres</small>",
-         reel=("REEL ID IN<br><small>last 4 digits</small>", None, None),
+         reel=("REEL ID IN<br><small>last 5 digits</small>", None, None),
          detail=("REEL No.<br>MADE", None, None), out=("REEL<br>MADE", reel_ticks, "four"),
          top=JOB + "<b>One row for each reel made</b>, all with the job's letter. A second reel loaded for it &rarr; next row."
              + FIRST % (", times, reel No. made, reel made", ""),
          bottom=REEL + CODES + "<br><b>Reel made</b> &rarr; 1 for a full reel, or the part made. &nbsp; " + COMMON,
          date="171226", op="(name)", rows=[
-            dict(job="A", jc="174", cust="Mathais", size="400 &times; 8800", paper="BND", col="W", gsm="70", reel="1461", kg="252", left="0", start="08:00", end="12:30", detail="8", out="1", done="N"),
-            dict(job="A", paper="BND", col="W", gsm="70", reel="1462", kg="252", left="126", start="12:45", end="16:30", detail="9", out="&frac12;")]),
+            dict(job="A", jc="174", cust="Mathais", size="400 &times; 8800", paper="BND", col="W", gsm="70", reel="01461", kg="252", left="0", start="08:00", end="12:30", detail="8", out="1", done="N"),
+            dict(job="A", paper="BND", col="W", gsm="70", reel="01462", kg="252", left="126", start="12:45", end="16:30", detail="9", out="&frac12;")]),
     dict(code="CP-M4", name="M4",
          detail=("SETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
          top=LETTER + FIRST % ("", "times, sets per carton, cartons, "), bottom=REEL + CODES + "<br>" + COMMON,
          date="221226", op="Frank", rows=[
-            dict(job="A", jc="120", cust="Magunas", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1470", kg="5", left="0", start="08:00", end="13:00", detail="800", out="24", done="Y"),
-            dict(job="A", paper="CB", col="W", gsm="55", reel="1471", kg="82", left="11"),
-            dict(job="A", paper="CF", col="W", gsm="55", reel="1480", kg="35", left="0"),
-            dict(job="A", paper="CF", col="W", gsm="55", reel="1787", kg="144", left="103"),
-            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1471", kg="11", left="0", start="13:30", end="16:28", detail="900", out="15", done="N"),
-            dict(job="B", paper="CB", col="W", gsm="55", reel="1472", kg="82", left="40"),
-            dict(job="B", paper="CF", col="W", gsm="55", reel="1787", kg="103", left="50")]),
+            dict(job="A", jc="120", cust="Magunas", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="01470", kg="5", left="0", start="08:00", end="13:00", detail="800", out="24", done="Y"),
+            dict(job="A", paper="CB", col="W", gsm="55", reel="01471", kg="82", left="11"),
+            dict(job="A", paper="CF", col="W", gsm="55", reel="01480", kg="35", left="0"),
+            dict(job="A", paper="CF", col="W", gsm="55", reel="01787", kg="144", left="103"),
+            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="01471", kg="11", left="0", start="13:30", end="16:28", detail="900", out="15", done="N"),
+            dict(job="B", paper="CB", col="W", gsm="55", reel="01472", kg="82", left="40"),
+            dict(job="B", paper="CF", col="W", gsm="55", reel="01787", kg="103", left="50")]),
     dict(code="CP-ROL", name="ROLAND",
          detail=("SHEETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
          top=LETTER + FIRST % ("", "times, sheets per carton, cartons, "), bottom=REEL + CODES + "<br>" + COMMON,
          date="181226", op="Bridget", rows=[
-            dict(job="A", jc="0000", cust="STORE", size="12.5 &times; 11", paper="MAN", gsm="150", reel="1420", kg="420", left="180", start="08:15", end="13:00", detail="1000", out="40", done="N"),
-            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="BND", col="W", gsm="58", reel="1433", kg="310", left="225", start="13:30", end="16:00", detail="1000", out="20", done="Y")]),
+            dict(job="A", jc="0000", cust="STORE", size="12.5 &times; 11", paper="MAN", gsm="150", reel="01420", kg="420", left="180", start="08:15", end="13:00", detail="1000", out="40", done="N"),
+            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="BND", col="W", gsm="58", reel="01433", kg="310", left="225", start="13:30", end="16:00", detail="1000", out="20", done="Y")]),
     dict(code="CP-COL", name="COLLATOR", na=("gsm", "reel", "kgin", "kgleft"),
          paper=("COLOURS<br><small>in order</small>", lambda r: digits(boxes(4, r.get("cols", "").ljust(4))), None),
          detail=("SETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
