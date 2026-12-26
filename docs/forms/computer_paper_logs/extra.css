@@ -11,7 +11,7 @@ header { position: relative; }
 table { margin-top: 1mm; }
 tbody tr { height: 10.9mm; }
 th { padding: 1mm 0.3mm; }
-td i.b { width: 5mm; height: 8.8mm; }
+td i.b { width: 4.8mm; height: 8.8mm; }
 td .digits { display: flex; justify-content: center; }
 .g { display: inline-block; width: 1.6mm; }
 td .colon { padding: 0 0.6mm; font-size: 11pt; }
