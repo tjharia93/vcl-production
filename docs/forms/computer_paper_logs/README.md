@@ -9,6 +9,7 @@ On M4 the cartons go on the first row of the job only, so they are not counted t
 The Collator's GSM, reel ID and kg boxes are greyed out: its book does not record them.
 
 Example pages are illustrative: based on December 2026 book pages, with some job card numbers, kg and times made up.
-Not yet in the capture reader's instructions: add these forms once the layout is agreed.
+The capture reader's instructions (`production_log/capture_reader/reader.py`) describe these forms: one line per job letter,
+with the reels loaded listed in its details. Not yet tried on a real filled-in sheet.
 
 Rebuild: `python3 gen.py && node render.js` (writes `out/blank.pdf` and `out/example.pdf`).
