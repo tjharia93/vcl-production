@@ -259,6 +259,12 @@ Label's floor is 3.
 
 ## 6. What is **not** done
 
+> **Update 2026-12-26.** The first two points below are done. The Compass
+> endpoint now raises Label cards (plate status and code, numbering range), and
+> `JOB_CARD_KINDS` in `sales_order_cps.js` has a Label entry, so the Desk dialog
+> offers Label lines. Linking the specifications and turning control on for the
+> label Items are still open.
+
 * **The Compass creation path.** `vcl_compass.api.jobcards.job_cards_from_sales_order`
   lives in the other repository and is untouched, as instructed. Until it can
   build a Label card — including `plate_status`, a required production input the

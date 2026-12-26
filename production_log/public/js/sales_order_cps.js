@@ -263,11 +263,12 @@ function show_spec_preview(frm) {
 // since the order must not reroute a job that has already been sold.
 //
 // Everything product-specific below is a property of a registry entry rather
-// than a branch, so adding Label or ETR later is a line of data. The two that
-// differ today:
+// than a branch, so adding ETR later is a line of data. What differs today:
 //
-//   * Computer Paper carries a plate. Carton has no plate fields at all; its
-//     analogue is `repeat` (Old / New job), which Computer Paper does not have.
+//   * Computer Paper and Label carry a plate. Carton has no plate fields at all;
+//     its analogue is `repeat` (Old / New job), which the other two do not have.
+//   * Label takes a numbering range, and only on a line the order froze as
+//     numbered.
 //   * The customer field differs between the two cards, but that is the
 //     server's problem, not this dialog's — nothing identifying is sent.
 //
@@ -285,21 +286,26 @@ function show_spec_preview(frm) {
 const JOB_CARD_KINDS = {
 	"Computer Paper": { kind: "computer_paper", plate: true, repeat: false },
 	Carton: { kind: "carton", plate: false, repeat: true },
+	Label: { kind: "label", plate: true, repeat: false, numbering: true },
 };
 
-function snapshot_product_type(row) {
+function parse_snapshot(row) {
 	try {
-		return JSON.parse(row.custom_spec_snapshot || "{}").product_type || null;
+		return JSON.parse(row.custom_spec_snapshot || "{}") || {};
 	} catch (error) {
-		return null;
+		return {};
 	}
 }
 
 function job_card_candidates(frm) {
 	return (frm.doc.items || []).filter((row) => row.custom_cps).map((row) => {
 		const remaining = Math.max(0, flt(row.qty) - flt(row.custom_jc_qty));
-		const product_type = snapshot_product_type(row);
+		const snapshot = parse_snapshot(row);
+		const product_type = snapshot.product_type || null;
 		const spec = JOB_CARD_KINDS[product_type];
+		const numbering_required = Boolean(
+			spec && spec.numbering && cint(snapshot.numbering_required)
+		);
 		let blocked_reason = null;
 		if (!row.custom_spec_snapshot) {
 			blocked_reason = __("Missing the frozen specification snapshot.");
@@ -310,7 +316,7 @@ function job_card_candidates(frm) {
 		} else if (remaining <= 0) {
 			blocked_reason = __("The full ordered quantity is already on Job Cards.");
 		}
-		return { row, remaining, product_type, spec, blocked_reason };
+		return { row, remaining, product_type, spec, numbering_required, blocked_reason };
 	});
 }
 
@@ -347,16 +353,16 @@ function show_job_card_dialog(frm) {
 
 	const needs_plate = any_selected_expression(candidates, (c) => c.spec && c.spec.plate);
 	const needs_repeat = any_selected_expression(candidates, (c) => c.spec && c.spec.repeat);
-	// Read off the candidate, not off `spec`: the server lifts it out as its own
-	// boolean precisely so a branch is never keyed on a value that may arrive as
-	// 0, "0", false or null. A line the ORDER froze as numbered is the only line
-	// that gets asked — the specification as it stands today does not decide.
+	// Read off the candidate, where the frozen value is already a plain boolean:
+	// it may arrive in the snapshot as 0, "0", false or null. A line the ORDER
+	// froze as numbered is the only line that gets asked — the specification as
+	// it stands today does not decide.
 	const needs_numbering = any_selected_expression(candidates, (c) => c.numbering_required);
 
 	const fields = [{
 		fieldtype: "HTML",
 		fieldname: "instructions",
-		options: `<p>${__("Confirm which Sales Order items need Job Cards. Each selected line creates one Draft Job Card of the kind its frozen snapshot says it is — Computer Paper lines become Computer Paper cards, Carton lines become Carton cards.")}</p>`,
+		options: `<p>${__("Confirm which Sales Order items need Job Cards. Each selected line creates one Draft Job Card of the kind its frozen snapshot says it is — a Label line becomes a Label card, a Carton line a Carton card.")}</p>`,
 	}];
 
 	candidates.forEach((candidate, index) => {
@@ -383,14 +389,15 @@ function show_job_card_dialog(frm) {
 	fields.push({ fieldtype: "Section Break", label: __("Production details") });
 
 	if (needs_plate) {
-		// Shown, and required, only while a Computer Paper line is selected.
+		// Shown, and required, only while a line whose card has a plate is
+		// selected (Computer Paper, Label).
 		// Asking for a plate on a Carton-only batch would be asking for a value
 		// the Carton card has nowhere to put.
 		fields.push(
 			{
 				fieldtype: "Select",
 				fieldname: "plate_status",
-				label: __("Plate Status (Computer Paper)"),
+				label: __("Plate Status"),
 				options: "New\nOld",
 				default: "New",
 				depends_on: needs_plate,
@@ -487,7 +494,7 @@ function show_job_card_dialog(frm) {
 					title: __("One Kind Of Job Card Per Batch"),
 					indicator: "orange",
 					message: __(
-						"The production details differ by kind — a plate belongs to a Computer Paper card and a repeat to a Carton one — so one batch raises one kind. Card each kind in its own pass. Selected: {0}.",
+						"The production details differ by kind — a plate belongs to a Computer Paper or Label card and a repeat to a Carton one — so one batch raises one kind. Card each kind in its own pass. Selected: {0}.",
 						[selected_kind_summary(selected)]
 					),
 				});
