@@ -1,107 +1,158 @@
-# Computer Paper machine sheets: the same columns, in the same order, for M1, M3, M4, Roland and the Collator.
-# Only the two output headings change by machine. One row = one paper part.
+# Computer Paper machine sheets in the style of the ruling reel log (RUL-3): digit boxes, tick boxes,
+# and a letter that ties rows together. Here the letter is the JOB; one row = one paper.
+# Same columns in the same order for M1, M3, M4, Roland and the Collator; only the last output columns change.
 # python3 gen.py && node render.js  ->  out/blank.pdf (one page per machine) and out/example.pdf
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-
-# key, heading, width in mm (279 in all)
-COLS = [
-    ("jc", "JOB CARD<br>No.", 25),
-    ("cust", "CUSTOMER", 40),
-    ("size", "SIZE", 22),
-    ("part", "PART<br><small>1 of 3</small>", 15),
-    ("paper", "PAPER<br><small>type and colour</small>", 25),
-    ("gsm", "GSM", 13),
-    ("kgin", "KG IN<br><small>on machine + added</small>", 26),
-    ("kgleft", "KG LEFT", 16),
-    ("start", "START<br><small>time</small>", 16),
-    ("end", "END<br><small>time</small>", 16),
-    ("detail", None, 20),
-    ("out", None, 20),
-    ("done", "JOB<br>FINISHED?", 17),
-]
-CARTON_RULE = "<b>Two papers in one job</b> &rarr; one row each. Write the cartons on the first row only."
-NEXT = "its other papers need only job card No., part, paper, GSM and kg."
-
-MACHINES = [
-    dict(code="CP-M1", name="M1", detail="COUNT<br><small>e.g. 2000 &times; 5</small>", out="SHEETS<br>MADE",
-         rule="<b>One row for each paper part.</b> &nbsp; First row of a job: fill every box. After that, its other papers need only job card No., part, paper, GSM, kg and sheets.",
-         date="221226", op="David / Nganga", rows=[
-            dict(jc="JC-118", cust="Uniscope", size="9.5 &times; 11", part="1 of 3", paper="CB White", gsm="55", kgin="82", kgleft="47", start="8:10", end="16:30", detail="2000 &times; 4", out="8,000", done="N"),
-            dict(jc="JC-118", part="2 of 3", paper="CFB Green", gsm="50", kgin="34", kgleft="0", detail="2000 &times; 4", out="8,000"),
-            dict(jc="JC-118", part="3 of 3", paper="CF Yellow", gsm="55", kgin="102", kgleft="69", detail="2000 &times; 4", out="8,000")]),
-    dict(code="CP-M3", name="M3", detail="REEL No.", out="REELS<br>MADE", size="SIZE<br><small>width &times; length</small>",
-         rule="<b>One row for each reel made.</b> &nbsp; Part reels: write &frac14;, &frac12; or &frac34;.",
-         date="171226", op="(name)", rows=[
-            dict(jc="JC-174", cust="Mathais", size="400 mm &times; 8800 m", part="1 of 1", paper="(type, colour)", gsm="70", kgin="252", kgleft="0", start="8:00", end="12:30", detail="8", out="1", done="N"),
-            dict(jc="JC-174", cust="Mathais", size="400 mm &times; 8800 m", part="1 of 1", paper="(type, colour)", gsm="70", kgin="252", kgleft="0", start="12:45", end="16:30", detail="9", out="1", done="N")]),
-    dict(code="CP-M4", name="M4", detail="SETS PER<br>CARTON", out="CARTONS<br>MADE",
-         rule=CARTON_RULE + " &nbsp; First row of a job: fill every box; " + NEXT,
-         date="221226", op="Frank", rows=[
-            dict(jc="JC-120", cust="Magunas", size="9.5 &times; 11", part="1 of 2", paper="CB White", gsm="55", kgin="5 + 82", kgleft="11", start="8:00", end="13:00", detail="800", out="24", done="Y"),
-            dict(jc="JC-120", part="2 of 2", paper="CF White", gsm="55", kgin="35 + 144", kgleft="103"),
-            dict(jc="JC-121", cust="A-Tech", size="9.5 &times; 11", part="1 of 2", paper="CB White", gsm="55", kgin="11 + 82", kgleft="40", start="13:30", end="16:28", detail="900", out="15", done="N"),
-            dict(jc="JC-121", part="2 of 2", paper="CF White", gsm="55", kgin="103", kgleft="50")]),
-    dict(code="CP-ROL", name="ROLAND", detail="SHEETS PER<br>CARTON", out="CARTONS<br>MADE",
-         rule="<b>One row for each job.</b> &nbsp; Change of size or paper &rarr; start a new row.",
-         date="181226", op="(name)", rows=[
-            dict(jc="STORE", cust="Store", size="12.5 &times; 11", part="1 of 1", paper="Manila", gsm="150", kgin="420", kgleft="180", start="8:15", end="13:00", detail="1000", out="40", done="N"),
-            dict(jc="JC-121", cust="A-Tech", size="9.5 &times; 11", part="1 of 1", paper="Bond White", gsm="58", kgin="310", kgleft="225", start="13:30", end="16:00", detail="1000", out="20", done="Y")]),
-    dict(code="CP-COL", name="COLLATOR", detail="SETS PER<br>CARTON", out="CARTONS<br>MADE", na=("gsm", "kgin", "kgleft"),
-         part="PARTS<br><small>how many</small>", paper="PAPER<br><small>colours in order</small>",
-         rule="<b>One row for each job.</b> &nbsp; Grey boxes are not needed on this machine.",
-         date="171226", op="Charles", rows=[
-            dict(jc="JC-115", cust="Excel Chemicals", size="11.7 &times; 8", part="4", paper="W G Y P", start="8:00", end="16:30", detail="450", out="30", done="N")]),
-]
-COMMON = ("<b>Every row has a job card No.</b> Stock for store &rarr; write STORE. &nbsp; "
-          "<b>No ditto marks.</b> &nbsp; Times are 24-hour: 4.30 pm = 16:30. &nbsp; New sheet every shift.")
 ROWS = 8
 
 
-def boxes(s):
-    return "".join('<i class="b">%s</i>' % ("<em>%s</em>" % c if c.strip() else "") for c in s)
+def boxes(n, val=""):
+    return "".join('<i class="b">%s</i>' % ("<em>%s</em>" % c if c.strip() else "") for c in str(val).rjust(n))
 
 
 def tick(label, on=False):
     return '<span class="tk"><i>%s</i>%s</span>' % ("<em>&#10003;</em>" if on else "", label)
 
 
-def hand(v):
-    return '<em class="w">%s</em>' % v if v else ""
+def digits(*parts):
+    return '<span class="digits">%s</span>' % "".join(parts)
+
+
+def num(key, n):
+    return lambda r: digits(boxes(n, r.get(key, "")))
+
+
+def words(key):
+    return lambda r: '<span class="open">%s</span>' % ('<em class="w">%s</em>' % r[key] if r.get(key) else "")
+
+
+def time(key):
+    def cell(r):
+        h, m = r[key].split(":") if r.get(key) else ("", "")
+        return digits(boxes(2, h), '<b class="colon">:</b>', boxes(2, m))
+    return cell
+
+
+def paper(r):
+    return digits(boxes(3, r.get("paper", "").ljust(3)), '<span class="g"></span>', boxes(1, r.get("col", "")))
+
+
+def kg_in(r):
+    return digits(boxes(3, r.get("on", "")), '<b class="plus">+</b>', boxes(3, r.get("add", "")))
+
+
+def reel_ticks(r):
+    a, b, c, d = (tick(t, r.get("out") == t) for t in ("1", "&frac34;", "&frac12;", "&frac14;"))
+    return a + b + "<br>" + c + d
+
+
+def done(r):
+    return tick("Yes", r.get("done") == "Y") + tick("No", r.get("done") == "N")
+
+
+# key, heading, width in mm (279 with the row number), cell, css class
+COLS = [
+    ("job", "JOB<br><small>A, B</small>", 7, num("job", 1), ""),
+    ("jc", "JOB CARD<br>No.", 21, num("jc", 4), ""),
+    ("cust", "CUSTOMER", 29, words("cust"), ""),
+    ("size", "SIZE", 20, words("size"), ""),
+    ("paper", "PAPER<br><small>type &nbsp;+ colour</small>", 22.5, paper, ""),
+    ("gsm", "GSM", 17, num("gsm", 3), ""),
+    ("kgin", "KG IN<br><small>on machine + added</small>", 36, kg_in, ""),
+    ("kgleft", "KG<br>LEFT", 17, num("left", 3), ""),
+    ("start", "START<br><small>time</small>", 24, time("start"), ""),
+    ("end", "END<br><small>time</small>", 24, time("end"), ""),
+    ("detail", None, 21.5, num("detail", 4), ""),
+    ("out", None, 17, num("out", 3), ""),
+    ("done", "JOB<br>FINISHED", 16, done, "done"),
+]
+assert 7 + sum(c[2] for c in COLS) == 279
+
+LETTER = "<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; <b>One row for each paper in the job</b>, all with the same letter. "
+FIRST = "<br><b>Every row:</b> job letter, paper, GSM, kg in, kg left%s. &nbsp; <b>First row of the job only:</b> job card No., customer, size, times, %sjob finished."
+CODES = "<b>Paper</b> &rarr; CB, CFB, CF, BND bond, MAN manila. &nbsp; <b>Colour</b> &rarr; W white, Y yellow, P pink, G green, B blue. &nbsp; "
+COMMON = "<b>Stock for store</b> &rarr; job card 0000, customer STORE. &nbsp; Whole kg only. &nbsp; One digit per box. &nbsp; No ditto marks."
+
+MACHINES = [
+    dict(code="CP-M1", name="M1", ops=["David", "Nganga"],
+         detail=("SHEETS<br>PER LOT", None, None), out=("LOTS", None, None),
+         top=LETTER + FIRST % (", sheets per lot, lots", ""), bottom=CODES + "<b>2000 &times; 5</b> &rarr; sheets per lot 2000, lots 5.<br>" + COMMON,
+         date="221226", on=["David", "Nganga"], rows=[
+            dict(job="A", jc="118", cust="Uniscope", size="9.5 &times; 11", paper="CB", col="W", gsm="55", on="82", left="47", start="08:10", end="16:30", detail="2000", out="4", done="N"),
+            dict(job="A", paper="CFB", col="G", gsm="50", on="34", left="0", detail="2000", out="4"),
+            dict(job="A", paper="CF", col="Y", gsm="55", on="102", left="69", detail="2000", out="4")]),
+    dict(code="CP-M3", name="M3", ops=[],
+         size="SIZE<br><small>mm &times; metres</small>",
+         detail=("REEL No.", None, None), out=("REEL<br>MADE", reel_ticks, "four"),
+         top="<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; <b>One row for each reel made</b>; reels of the same job get the same letter."
+             + (FIRST % (", times, reel No., reel made", "")).replace("size, times, ", "size, "),
+         bottom=CODES + "<b>Reel made</b> &rarr; 1 for a full reel, or the part made.<br>" + COMMON,
+         date="171226", on=[], rows=[
+            dict(job="A", jc="174", cust="Mathais", size="400 &times; 8800", paper="BND", col="W", gsm="70", add="252", left="0", start="08:00", end="12:30", detail="8", out="1", done="N"),
+            dict(job="A", paper="BND", col="W", gsm="70", add="252", left="126", start="12:45", end="16:30", detail="9", out="&frac12;")]),
+    dict(code="CP-M4", name="M4", ops=["Frank"],
+         detail=("SETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
+         top=LETTER + FIRST % ("", "sets per carton, cartons, "), bottom=CODES + "<br>" + COMMON,
+         date="221226", on=["Frank"], rows=[
+            dict(job="A", jc="120", cust="Magunas", size="9.5 &times; 11", paper="CB", col="W", gsm="55", on="5", add="82", left="11", start="08:00", end="13:00", detail="800", out="24", done="Y"),
+            dict(job="A", paper="CF", col="W", gsm="55", on="35", add="144", left="103"),
+            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="CB", col="W", gsm="55", on="11", add="82", left="40", start="13:30", end="16:28", detail="900", out="15", done="N"),
+            dict(job="B", paper="CF", col="W", gsm="55", on="103", left="50")]),
+    dict(code="CP-ROL", name="ROLAND", ops=["Bridget"],
+         detail=("SHEETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
+         top="<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; <b>One row for each job</b>, every box filled.<br>"
+             "Change of size or paper &rarr; start a new row.", bottom=CODES + "<br>" + COMMON,
+         date="181226", on=["Bridget"], rows=[
+            dict(job="A", jc="0000", cust="STORE", size="12.5 &times; 11", paper="MAN", gsm="150", on="420", left="180", start="08:15", end="13:00", detail="1000", out="40", done="N"),
+            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="BND", col="W", gsm="58", add="310", left="225", start="13:30", end="16:00", detail="1000", out="20", done="Y")]),
+    dict(code="CP-COL", name="COLLATOR", ops=["Charles"], na=("gsm", "kgin", "kgleft"),
+         paper=("COLOURS<br><small>in order</small>", lambda r: digits(boxes(4, r.get("cols", "").ljust(4))), None),
+         detail=("SETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
+         top="<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; <b>One row for each job</b>, every white box filled.<br>"
+             "<b>Colours</b> &rarr; one box per part, top part first: W white, Y yellow, P pink, G green, B blue. &nbsp; A fifth part goes in Notes.",
+         bottom="Grey boxes are not needed on this machine.<br>" + COMMON.replace("Whole kg only. &nbsp; ", ""),
+         date="171226", on=["Charles"], rows=[
+            dict(job="A", jc="115", cust="Excel Chemicals", size="11.7 &times; 8", cols="WGYP", start="08:00", end="16:30", detail="450", out="30", done="N")]),
+]
 
 
 def page(m, example):
     na = m.get("na", ())
-    heads = '<th class="no"></th>'
-    for key, head, _ in COLS:
-        heads += '<th class="%s">%s</th>' % ("out" if key == "detail" else "", m.get(key) or head)
+    cols = []
+    for key, head, w, cell, cls in COLS:
+        o = m.get(key)
+        if isinstance(o, tuple):
+            head, cell, cls = o[0], o[1] or cell, o[2] or cls
+        elif o:
+            head = o
+        cols.append((key, head, w, cell, cls))
+    heads = '<th class="no"></th>' + "".join("<th>%s</th>" % c[1] for c in cols)
     body = ""
     for n in range(ROWS):
         r = m["rows"][n] if example and n < len(m["rows"]) else {}
-        tds = ""
-        for key, _, _ in COLS:
-            cls = "na" if key in na else "out" if key == "detail" else ""
-            val = tick("Yes", r.get("done") == "Y") + tick("No", r.get("done") == "N") if key == "done" else hand(r.get(key))
-            tds += '<td class="%s">%s</td>' % (cls, val)
-        body += '<tr class="%s"><td class="no">%d</td>%s</tr>' % ("shade" if n % 2 else "", n + 1, tds)
-    cols = '<col style="width:8mm">' + "".join('<col style="width:%dmm">' % c[2] for c in COLS)
+        body += '<tr><td class="no">%d</td>%s</tr>' % (n + 1, "".join(
+            '<td class="na"></td>' if key in na else '<td class="%s">%s</td>' % (cls, cell(r)) for key, _, _, cell, cls in cols))
+    group = '<col style="width:7mm">' + "".join('<col style="width:%smm">' % c[2] for c in cols)
     d = m["date"] if example else " " * 6
-    date = '<span class="digits">%s<b class="colon">/</b>%s<b class="colon">/</b>%s</span>' % (boxes(d[:2]), boxes(d[2:4]), boxes(d[4:]))
+    date = digits(boxes(2, d[:2]), '<b class="colon">/</b>', boxes(2, d[2:4]), '<b class="colon">/</b>', boxes(2, d[4:]))
+    ops = "".join(tick(o, example and o in m["on"]) for o in m["ops"]) + (tick("Other") if m["ops"] else "")
     return f'''<section class="page"><i class="fid tl"></i><i class="fid tr"></i><i class="fid bl"></i><i class="fid br"></i>
 {'<div class="example">EXAMPLE</div>' if example else ''}
-<header><h1>COMPUTER PAPER LOG</h1><span class="sub">form {m["code"]}</span><span class="mach">{m["name"]}</span></header>
+<header><h1>COMPUTER PAPER LOG</h1><span class="sub">Vimit Converters Ltd &nbsp;·&nbsp; one shift per sheet &nbsp;·&nbsp; form {m["code"]}</span><span class="mach">{m["name"]}</span></header>
 <div class="grid"><div class="f"><label>Date</label>{date}</div>
 <div class="f"><label>Shift</label>{tick("Day", example)}{tick("Night")}</div>
-<div class="f"><label>Operator</label><span class="wline">{hand(m["op"]) if example else ""}</span></div></div>
-<table><colgroup>{cols}</colgroup><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table>
-<div class="rules"><div>{m["rule"]}</div><div>{COMMON}</div></div>
+<div class="f"><label>Sheet</label><span class="wline sh"></span>of<span class="wline sh"></span></div>
+<div class="f ops"><label>Operator</label>{ops}<span class="wline"></span></div></div>
+<div class="rules top">{m["top"]}</div>
+<table><colgroup>{group}</colgroup><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table>
+<div class="rules">{m["bottom"]}</div>
 <div class="foot"><div class="box big"><label>Notes / breakdowns (write the row number)</label></div>
 <div class="box"><label>Operator sign</label></div><div class="box"><label>Supervisor sign</label></div></div>
 </section>'''
 
 
-assert 8 + sum(c[2] for c in COLS) == 279
 css = "".join(open(os.path.join(HERE, f)).read() for f in ("base.css", "extra.css"))
 os.makedirs(os.path.join(HERE, "out"), exist_ok=True)
 for name, ex in (("blank", False), ("example", True)):

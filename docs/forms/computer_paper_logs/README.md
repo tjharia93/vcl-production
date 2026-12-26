@@ -1,8 +1,10 @@
 # Computer Paper machine sheets (draft, 26/12/2026)
 
 One A4 landscape sheet per machine per shift, to replace the hand-ruled books of M1, M3, M4, Roland and the Collator.
-Every sheet has the same columns in the same order; only the two output headings change by machine.
-One row = one paper part. On M4 the cartons go on the first row of the job only, so they are not counted twice.
+Styled on the ruling reel log in use on the floor (RUL-3): digit boxes for numbers, tick boxes, and a letter that ties rows
+together. Here the letter is the job; one row = one paper (M3: one reel, Roland and Collator: one job), 8 rows.
+Same columns in the same order on every sheet; only the last output columns change by machine.
+On M4 the cartons go on the first row of the job only, so they are not counted twice. M1's "2000 x 5" is sheets per lot x lots.
 The Collator's GSM and kg boxes are greyed out: its book does not record them.
 
 Example pages are illustrative: based on December 2026 book pages, with some job card numbers, kg and times made up.
