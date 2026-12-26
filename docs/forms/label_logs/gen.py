@@ -80,9 +80,9 @@ for cols in (PRESS, REWIND):
     assert abs(7 + sum(c[1] for c in cols) - 279) < 0.01, sum(c[1] for c in cols)
 
 JOB = "<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; "
-ONCE = "<br><b>First row of the job only:</b> order No., customer, label, ordered, job finished. &nbsp; <b>Every row:</b> job letter, "
-COMMON = ("<b>Order No.</b> &rarr; S and the sales order number: SAL-ORD-2026-0<b>0342</b> is S 0342. If the job has a job card, J and its number: JC-LBL-2026-0<b>0067</b> is J 0067.<br>"
-          "<b>Stock for store</b> &rarr; order No. 0000, customer STORE. &nbsp; <b>Ordered</b> &rarr; write 25K as 25 000. &nbsp; No ditto marks.")
+ONCE = "<br><b>First row of the job only:</b> customer and label (always), order No. (if there is one), ordered, job finished. &nbsp; <b>Every row:</b> job letter, "
+COMMON = ("<b>Order No.</b> &rarr; leave empty if there is none. Sales order: S and its number, SAL-ORD-2026-0<b>0342</b> is S 0342. Job card: J and its number, JC-LBL-2026-0<b>0067</b> is J 0067.<br>"
+          "<b>Stock for store</b> &rarr; customer STORE. &nbsp; <b>Ordered</b> &rarr; write 25K as 25 000. &nbsp; No ditto marks.")
 PRESS_TOP = (JOB + "<b>One row for each reel run.</b> A second reel for the same job goes on the next row with the same letter."
              + ONCE + "material, reel width, metres run, waste, pass, times.")
 PRESS_BOTTOM = ("<b>Material</b> &rarr; PPW PP white, PPC PP clear, PPS PP silver, THR thermal, SG semi-gloss. &nbsp; "
@@ -92,8 +92,8 @@ PRESS_BOTTOM = ("<b>Material</b> &rarr; PPW PP white, PPC PP clear, PPS PP silve
 MACHINES = [
     dict(code="LBL-PRO", name="PROPHETEER", cols=PRESS, top=PRESS_TOP, bottom=PRESS_BOTTOM, date="181226", op="James", rows=[
         dict(job="A", so="0351", cust="Masco", label="Aquaken", qty="50000", mat="PPW", width="130", m="800", waste="20", pas="1", start="08:00", end="09:10", done="Y"),
-        dict(job="B", so="0352", cust="Stallion", label="PLD 181", qty="30000", mat="PPW", width="130", m="400", waste="15", pas="1", start="09:30", end="10:05", done="Y"),
-        dict(job="C", so="0353", cust="Khetia", label="Plain 27 &times; 27", qty="250000", mat="THR", width="240", m="1500", waste="10", pas="1", start="10:20", end="11:40", done="N"),
+        dict(job="B", cust="Stallion", label="PLD 181", qty="30000", mat="PPW", width="130", m="400", waste="15", pas="1", start="09:30", end="10:05", done="Y"),
+        dict(job="C", cust="Khetia", label="Plain 27 &times; 27", qty="250000", mat="THR", width="240", m="1500", waste="10", pas="1", start="10:20", end="11:40", done="N"),
         dict(job="C", mat="THR", width="240", m="1500", waste="10", pas="1", start="11:50", end="13:05"),
         dict(job="D", so="0354", cust="Sine &amp; Sline", label="Price tag 300", qty="185000", mat="PPW", width="116", m="1950", waste="40", pas="1", start="14:00", end="16:20", done="Y")]),
     dict(code="LBL-KDO", name="KDO", cols=PRESS, top=PRESS_TOP, bottom=PRESS_BOTTOM, date="191226", op="Edgar", rows=[
