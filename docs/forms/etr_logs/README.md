@@ -1,4 +1,4 @@
-# ETR daily log (draft, 26/12/2026)
+# ETR daily log (layout accepted by Tanuj, 26/12/2026)
 
 One A4 landscape sheet per shift for the ETR slitter (form ETR-1), to replace the hand-ruled two-page book. Same style as
 the Computer Paper sheets (`computer_paper_logs`, PR 86): digit boxes, a job letter, one row per reel loaded, 10 rows.
@@ -10,6 +10,7 @@ It replaces the earlier ETR-1 prototype (one row per run, carton weight, no reel
   M3 takes its M3 reel No. in the number boxes with the year boxes empty.
 - The example page is illustrative: 18 December 2026 book lines, with reel weights, reel split and loose rolls made up.
 
-Not yet in the capture reader's instructions (`production_log/capture_reader/reader.py`).
+The capture reader's instructions (`production_log/capture_reader/reader.py`) describe this form: one line per job letter,
+with the reels listed in its details. Not yet tried on a real filled-in sheet.
 
 Rebuild: `python3 gen.py && node render.js` (writes `out/blank.pdf` and `out/example.pdf`).
