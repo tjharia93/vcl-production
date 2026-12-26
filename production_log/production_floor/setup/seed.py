@@ -36,6 +36,8 @@ MACHINES = [
 	("Bundling", "Carton", "Process", 50),
 	("Gluing", "Carton", "Process", 60),
 	("Propheteer", "Labels", "Machine", 10),
+	("KDO", "Labels", "Machine", 20),
+	("Rewinder", "Labels", "Machine", 30),
 	# Reel to Reel shares the four Miyakoshis with Computer Paper - that is
 	# handled by `also_serves` on those machines, not by listing them twice.
 	# The Slitter is the one machine only this department uses: ETR is printed

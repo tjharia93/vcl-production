@@ -124,7 +124,7 @@ def page(m, example):
     op = '<em class="w">%s</em>' % m["op"] if example else ""
     return f'''<section class="page"><i class="fid tl"></i><i class="fid tr"></i><i class="fid bl"></i><i class="fid br"></i>
 {'<div class="example">EXAMPLE</div>' if example else ''}
-<header><h1>LABEL LOG</h1><span class="sub">Vimit Converters Ltd &nbsp;·&nbsp; one machine, one shift per sheet &nbsp;·&nbsp; form {m["code"]}</span><span class="mach">{m["name"]}</span></header>
+<header><h1>LABEL DAILY LOG</h1><span class="sub">Vimit Converters Ltd &nbsp;·&nbsp; one machine, one shift per sheet &nbsp;·&nbsp; form {m["code"]}</span><span class="mach">{m["name"]}</span></header>
 <div class="grid"><div class="f"><label>Date</label>{date}</div>
 <div class="f"><label>Shift</label>{tick("Day", example)}{tick("Night")}</div>
 <div class="f"><label>Sheet</label><span class="wline sh"></span>of<span class="wline sh"></span></div>
