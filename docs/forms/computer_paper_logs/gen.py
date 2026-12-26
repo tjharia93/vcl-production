@@ -75,29 +75,29 @@ REEL = "<b>Reel ID</b> &rarr; VCL-RL-2026-0<b>1535</b>, write 1535. &nbsp; <b>Re
 COMMON = "<b>Stock for store</b> &rarr; job card 0000, customer STORE. &nbsp; Whole kg only. &nbsp; No ditto marks."
 
 MACHINES = [
-    dict(code="CP-M1", name="M1", ops=["David", "Nganga"],
+    dict(code="CP-M1", name="M1",
          detail=("SHEETS<br>PER LOT", None, None), out=("LOTS", None, None),
          top=LETTER + FIRST % ("", "times, "),
          bottom=REEL + CODES + "<br><b>2000 &times; 5</b> &rarr; sheets per lot 2000, lots 5, once for each paper, on its first reel. &nbsp; " + COMMON,
-         date="221226", on=["David", "Nganga"], rows=[
+         date="221226", op="David / Nganga", rows=[
             dict(job="A", jc="118", cust="Uniscope", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1502", kg="82", left="47", start="08:10", end="16:30", detail="2000", out="4", done="N"),
             dict(job="A", paper="CFB", col="G", gsm="50", reel="1488", kg="20", left="0", detail="2000", out="4"),
             dict(job="A", paper="CFB", col="G", gsm="50", reel="1535", kg="80", left="66"),
             dict(job="A", paper="CF", col="Y", gsm="55", reel="1497", kg="102", left="69", detail="2000", out="4")]),
-    dict(code="CP-M3", name="M3", ops=[],
+    dict(code="CP-M3", name="M3",
          size="SIZE<br><small>mm &times; metres</small>",
          reel=("REEL ID IN<br><small>last 4 digits</small>", None, None),
          detail=("REEL No.<br>MADE", None, None), out=("REEL<br>MADE", reel_ticks, "four"),
          top=JOB + "<b>One row for each reel made</b>, all with the job's letter. A second reel loaded for it &rarr; next row."
              + FIRST % (", times, reel No. made, reel made", ""),
          bottom=REEL + CODES + "<br><b>Reel made</b> &rarr; 1 for a full reel, or the part made. &nbsp; " + COMMON,
-         date="171226", on=[], rows=[
+         date="171226", op="(name)", rows=[
             dict(job="A", jc="174", cust="Mathais", size="400 &times; 8800", paper="BND", col="W", gsm="70", reel="1461", kg="252", left="0", start="08:00", end="12:30", detail="8", out="1", done="N"),
             dict(job="A", paper="BND", col="W", gsm="70", reel="1462", kg="252", left="126", start="12:45", end="16:30", detail="9", out="&frac12;")]),
-    dict(code="CP-M4", name="M4", ops=["Frank"],
+    dict(code="CP-M4", name="M4",
          detail=("SETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
          top=LETTER + FIRST % ("", "times, sets per carton, cartons, "), bottom=REEL + CODES + "<br>" + COMMON,
-         date="221226", on=["Frank"], rows=[
+         date="221226", op="Frank", rows=[
             dict(job="A", jc="120", cust="Magunas", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1470", kg="5", left="0", start="08:00", end="13:00", detail="800", out="24", done="Y"),
             dict(job="A", paper="CB", col="W", gsm="55", reel="1471", kg="82", left="11"),
             dict(job="A", paper="CF", col="W", gsm="55", reel="1480", kg="35", left="0"),
@@ -105,19 +105,19 @@ MACHINES = [
             dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1471", kg="11", left="0", start="13:30", end="16:28", detail="900", out="15", done="N"),
             dict(job="B", paper="CB", col="W", gsm="55", reel="1472", kg="82", left="40"),
             dict(job="B", paper="CF", col="W", gsm="55", reel="1787", kg="103", left="50")]),
-    dict(code="CP-ROL", name="ROLAND", ops=["Bridget"],
+    dict(code="CP-ROL", name="ROLAND",
          detail=("SHEETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
          top=LETTER + FIRST % ("", "times, sheets per carton, cartons, "), bottom=REEL + CODES + "<br>" + COMMON,
-         date="181226", on=["Bridget"], rows=[
+         date="181226", op="Bridget", rows=[
             dict(job="A", jc="0000", cust="STORE", size="12.5 &times; 11", paper="MAN", gsm="150", reel="1420", kg="420", left="180", start="08:15", end="13:00", detail="1000", out="40", done="N"),
             dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="BND", col="W", gsm="58", reel="1433", kg="310", left="225", start="13:30", end="16:00", detail="1000", out="20", done="Y")]),
-    dict(code="CP-COL", name="COLLATOR", ops=["Charles"], na=("gsm", "reel", "kgin", "kgleft"),
+    dict(code="CP-COL", name="COLLATOR", na=("gsm", "reel", "kgin", "kgleft"),
          paper=("COLOURS<br><small>in order</small>", lambda r: digits(boxes(4, r.get("cols", "").ljust(4))), None),
          detail=("SETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
          top=JOB + "<b>One row for each job</b>, every white box filled.<br>"
              "<b>Colours</b> &rarr; one box per part, top part first: W white, Y yellow, P pink, G green, B blue. &nbsp; A fifth part goes in Notes.",
          bottom="Grey boxes are not needed on this machine.<br>" + COMMON.replace("Whole kg only. &nbsp; ", ""),
-         date="171226", on=["Charles"], rows=[
+         date="171226", op="Charles", rows=[
             dict(job="A", jc="115", cust="Excel Chemicals", size="11.7 &times; 8", cols="WGYP", start="08:00", end="16:30", detail="450", out="30", done="N")]),
 ]
 
@@ -141,14 +141,14 @@ def page(m, example):
     group = '<col style="width:7mm">' + "".join('<col style="width:%smm">' % c[2] for c in cols)
     d = m["date"] if example else " " * 6
     date = digits(boxes(2, d[:2]), '<b class="colon">/</b>', boxes(2, d[2:4]), '<b class="colon">/</b>', boxes(2, d[4:]))
-    ops = "".join(tick(o, example and o in m["on"]) for o in m["ops"]) + (tick("Other") if m["ops"] else "")
+    op = '<em class="w">%s</em>' % m["op"] if example else ""
     return f'''<section class="page"><i class="fid tl"></i><i class="fid tr"></i><i class="fid bl"></i><i class="fid br"></i>
 {'<div class="example">EXAMPLE</div>' if example else ''}
 <header><h1>COMPUTER PAPER LOG</h1><span class="sub">Vimit Converters Ltd &nbsp;·&nbsp; one shift per sheet &nbsp;·&nbsp; form {m["code"]}</span><span class="mach">{m["name"]}</span></header>
 <div class="grid"><div class="f"><label>Date</label>{date}</div>
 <div class="f"><label>Shift</label>{tick("Day", example)}{tick("Night")}</div>
 <div class="f"><label>Sheet</label><span class="wline sh"></span>of<span class="wline sh"></span></div>
-<div class="f ops"><label>Operator</label>{ops}<span class="wline"></span></div></div>
+<div class="f ops"><label>Operator</label><span class="wline">{op}</span></div></div>
 <div class="rules top">{m["top"]}</div>
 <table><colgroup>{group}</colgroup><thead><tr>{heads}</tr></thead><tbody>{body}</tbody></table>
 <div class="rules">{m["bottom"]}</div>

@@ -1,7 +1,7 @@
 # Computer Paper machine sheets (draft, 26/12/2026)
 
 One A4 landscape sheet per machine per shift, to replace the hand-ruled books of M1, M3, M4, Roland and the Collator.
-Styled on the ruling reel log in use on the floor (RUL-3): digit boxes for numbers, tick boxes, and a letter that ties rows
+Styled on the ruling reel log in use on the floor (RUL-3): digit boxes for numbers, tick boxes (the operator name is written by hand), and a letter that ties rows
 together. Here the letter is the job; one row = one reel of paper loaded (M3: one reel made; Collator: one job), 10 rows.
 Reel ID = last 4 digits of the VCL-RL-2026-NNNNN batch number. A carried-over reel is written again with its kg left as kg in.
 Same columns in the same order on every sheet; only the last output columns change by machine.

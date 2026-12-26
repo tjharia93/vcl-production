@@ -4,7 +4,8 @@ header { position: relative; }
 .mach { position: absolute; right: 0; top: -3mm; background: #000; color: #fff; font-size: 20pt; font-weight: bold; padding: 1mm 6mm; }
 .example { right: 9mm; top: 24mm; }
 .f.ops { grid-column: 1 / -1; min-height: 7mm; }
-.wline { display: inline-block; border-bottom: 0.3mm solid #000; width: 60mm; height: 6mm; margin-left: 2mm; }
+.wline { display: inline-block; border-bottom: 0.3mm solid #000; width: 120mm; height: 7mm; position: relative; }
+.wline em.w { position: absolute; left: 1mm; bottom: 0.8mm; font-size: 12pt; }
 .wline.sh { width: 14mm; margin: 0 2mm; }
 .grid .f:last-child label { width: 19mm; margin-right: 0; }
 table { margin-top: 1mm; }
