@@ -1,11 +1,11 @@
 # Computer Paper machine sheets in the style of the ruling reel log (RUL-3): digit boxes, tick boxes,
-# and a letter that ties rows together. Here the letter is the JOB; one row = one paper.
+# and a letter that ties rows together. Here the letter is the JOB; one row = one reel of paper loaded.
 # Same columns in the same order for M1, M3, M4, Roland and the Collator; only the last output columns change.
 # python3 gen.py && node render.js  ->  out/blank.pdf (one page per machine) and out/example.pdf
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROWS = 8
+ROWS = 10
 
 
 def boxes(n, val=""):
@@ -39,10 +39,6 @@ def paper(r):
     return digits(boxes(3, r.get("paper", "").ljust(3)), '<span class="g"></span>', boxes(1, r.get("col", "")))
 
 
-def kg_in(r):
-    return digits(boxes(3, r.get("on", "")), '<b class="plus">+</b>', boxes(3, r.get("add", "")))
-
-
 def reel_ticks(r):
     a, b, c, d = (tick(t, r.get("out") == t) for t in ("1", "&frac34;", "&frac12;", "&frac14;"))
     return a + b + "<br>" + c + d
@@ -57,10 +53,11 @@ COLS = [
     ("job", "JOB<br><small>A, B</small>", 7, num("job", 1), ""),
     ("jc", "JOB CARD<br>No.", 21, num("jc", 4), ""),
     ("cust", "CUSTOMER", 29, words("cust"), ""),
-    ("size", "SIZE", 20, words("size"), ""),
+    ("size", "SIZE", 19, words("size"), ""),
     ("paper", "PAPER<br><small>type &nbsp;+ colour</small>", 22.5, paper, ""),
     ("gsm", "GSM", 17, num("gsm", 3), ""),
-    ("kgin", "KG IN<br><small>on machine + added</small>", 36, kg_in, ""),
+    ("reel", "REEL ID<br><small>last 4 digits</small>", 20.5, num("reel", 4), ""),
+    ("kgin", "KG IN", 16.5, num("kg", 3), ""),
     ("kgleft", "KG<br>LEFT", 17, num("left", 3), ""),
     ("start", "START<br><small>time</small>", 24, time("start"), ""),
     ("end", "END<br><small>time</small>", 24, time("end"), ""),
@@ -70,47 +67,54 @@ COLS = [
 ]
 assert 7 + sum(c[2] for c in COLS) == 279
 
-LETTER = "<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; <b>One row for each paper in the job</b>, all with the same letter. "
-FIRST = "<br><b>Every row:</b> job letter, paper, GSM, kg in, kg left%s. &nbsp; <b>First row of the job only:</b> job card No., customer, size, times, %sjob finished."
+JOB = "<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; "
+LETTER = JOB + "<b>One row for each reel on the machine</b>, all with the job's letter. "
+FIRST = "<br><b>Every row:</b> job letter, paper, GSM, reel ID, kg in, kg left%s. &nbsp; <b>First row of the job only:</b> job card No., customer, size, %sjob finished."
 CODES = "<b>Paper</b> &rarr; CB, CFB, CF, BND bond, MAN manila. &nbsp; <b>Colour</b> &rarr; W white, Y yellow, P pink, G green, B blue. &nbsp; "
-COMMON = "<b>Stock for store</b> &rarr; job card 0000, customer STORE. &nbsp; Whole kg only. &nbsp; One digit per box. &nbsp; No ditto marks."
+REEL = "<b>Reel ID</b> &rarr; VCL-RL-2026-0<b>1535</b>, write 1535. &nbsp; <b>Reel already on the machine</b> &rarr; write its ID again, kg in = kg left from before. &nbsp; <b>Reel finished</b> &rarr; kg left 0.<br>"
+COMMON = "<b>Stock for store</b> &rarr; job card 0000, customer STORE. &nbsp; Whole kg only. &nbsp; No ditto marks."
 
 MACHINES = [
     dict(code="CP-M1", name="M1", ops=["David", "Nganga"],
          detail=("SHEETS<br>PER LOT", None, None), out=("LOTS", None, None),
-         top=LETTER + FIRST % (", sheets per lot, lots", ""), bottom=CODES + "<b>2000 &times; 5</b> &rarr; sheets per lot 2000, lots 5.<br>" + COMMON,
+         top=LETTER + FIRST % ("", "times, "),
+         bottom=REEL + CODES + "<br><b>2000 &times; 5</b> &rarr; sheets per lot 2000, lots 5, once for each paper, on its first reel. &nbsp; " + COMMON,
          date="221226", on=["David", "Nganga"], rows=[
-            dict(job="A", jc="118", cust="Uniscope", size="9.5 &times; 11", paper="CB", col="W", gsm="55", on="82", left="47", start="08:10", end="16:30", detail="2000", out="4", done="N"),
-            dict(job="A", paper="CFB", col="G", gsm="50", on="34", left="0", detail="2000", out="4"),
-            dict(job="A", paper="CF", col="Y", gsm="55", on="102", left="69", detail="2000", out="4")]),
+            dict(job="A", jc="118", cust="Uniscope", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1502", kg="82", left="47", start="08:10", end="16:30", detail="2000", out="4", done="N"),
+            dict(job="A", paper="CFB", col="G", gsm="50", reel="1488", kg="20", left="0", detail="2000", out="4"),
+            dict(job="A", paper="CFB", col="G", gsm="50", reel="1535", kg="80", left="66"),
+            dict(job="A", paper="CF", col="Y", gsm="55", reel="1497", kg="102", left="69", detail="2000", out="4")]),
     dict(code="CP-M3", name="M3", ops=[],
          size="SIZE<br><small>mm &times; metres</small>",
-         detail=("REEL No.", None, None), out=("REEL<br>MADE", reel_ticks, "four"),
-         top="<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; <b>One row for each reel made</b>; reels of the same job get the same letter."
-             + (FIRST % (", times, reel No., reel made", "")).replace("size, times, ", "size, "),
-         bottom=CODES + "<b>Reel made</b> &rarr; 1 for a full reel, or the part made.<br>" + COMMON,
+         reel=("REEL ID IN<br><small>last 4 digits</small>", None, None),
+         detail=("REEL No.<br>MADE", None, None), out=("REEL<br>MADE", reel_ticks, "four"),
+         top=JOB + "<b>One row for each reel made</b>, all with the job's letter. A second reel loaded for it &rarr; next row."
+             + FIRST % (", times, reel No. made, reel made", ""),
+         bottom=REEL + CODES + "<br><b>Reel made</b> &rarr; 1 for a full reel, or the part made. &nbsp; " + COMMON,
          date="171226", on=[], rows=[
-            dict(job="A", jc="174", cust="Mathais", size="400 &times; 8800", paper="BND", col="W", gsm="70", add="252", left="0", start="08:00", end="12:30", detail="8", out="1", done="N"),
-            dict(job="A", paper="BND", col="W", gsm="70", add="252", left="126", start="12:45", end="16:30", detail="9", out="&frac12;")]),
+            dict(job="A", jc="174", cust="Mathais", size="400 &times; 8800", paper="BND", col="W", gsm="70", reel="1461", kg="252", left="0", start="08:00", end="12:30", detail="8", out="1", done="N"),
+            dict(job="A", paper="BND", col="W", gsm="70", reel="1462", kg="252", left="126", start="12:45", end="16:30", detail="9", out="&frac12;")]),
     dict(code="CP-M4", name="M4", ops=["Frank"],
          detail=("SETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
-         top=LETTER + FIRST % ("", "sets per carton, cartons, "), bottom=CODES + "<br>" + COMMON,
+         top=LETTER + FIRST % ("", "times, sets per carton, cartons, "), bottom=REEL + CODES + "<br>" + COMMON,
          date="221226", on=["Frank"], rows=[
-            dict(job="A", jc="120", cust="Magunas", size="9.5 &times; 11", paper="CB", col="W", gsm="55", on="5", add="82", left="11", start="08:00", end="13:00", detail="800", out="24", done="Y"),
-            dict(job="A", paper="CF", col="W", gsm="55", on="35", add="144", left="103"),
-            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="CB", col="W", gsm="55", on="11", add="82", left="40", start="13:30", end="16:28", detail="900", out="15", done="N"),
-            dict(job="B", paper="CF", col="W", gsm="55", on="103", left="50")]),
+            dict(job="A", jc="120", cust="Magunas", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1470", kg="5", left="0", start="08:00", end="13:00", detail="800", out="24", done="Y"),
+            dict(job="A", paper="CB", col="W", gsm="55", reel="1471", kg="82", left="11"),
+            dict(job="A", paper="CF", col="W", gsm="55", reel="1480", kg="35", left="0"),
+            dict(job="A", paper="CF", col="W", gsm="55", reel="1787", kg="144", left="103"),
+            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="CB", col="W", gsm="55", reel="1471", kg="11", left="0", start="13:30", end="16:28", detail="900", out="15", done="N"),
+            dict(job="B", paper="CB", col="W", gsm="55", reel="1472", kg="82", left="40"),
+            dict(job="B", paper="CF", col="W", gsm="55", reel="1787", kg="103", left="50")]),
     dict(code="CP-ROL", name="ROLAND", ops=["Bridget"],
          detail=("SHEETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
-         top="<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; <b>One row for each job</b>, every box filled.<br>"
-             "Change of size or paper &rarr; start a new row.", bottom=CODES + "<br>" + COMMON,
+         top=LETTER + FIRST % ("", "times, sheets per carton, cartons, "), bottom=REEL + CODES + "<br>" + COMMON,
          date="181226", on=["Bridget"], rows=[
-            dict(job="A", jc="0000", cust="STORE", size="12.5 &times; 11", paper="MAN", gsm="150", on="420", left="180", start="08:15", end="13:00", detail="1000", out="40", done="N"),
-            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="BND", col="W", gsm="58", add="310", left="225", start="13:30", end="16:00", detail="1000", out="20", done="Y")]),
-    dict(code="CP-COL", name="COLLATOR", ops=["Charles"], na=("gsm", "kgin", "kgleft"),
+            dict(job="A", jc="0000", cust="STORE", size="12.5 &times; 11", paper="MAN", gsm="150", reel="1420", kg="420", left="180", start="08:15", end="13:00", detail="1000", out="40", done="N"),
+            dict(job="B", jc="121", cust="A-Tech", size="9.5 &times; 11", paper="BND", col="W", gsm="58", reel="1433", kg="310", left="225", start="13:30", end="16:00", detail="1000", out="20", done="Y")]),
+    dict(code="CP-COL", name="COLLATOR", ops=["Charles"], na=("gsm", "reel", "kgin", "kgleft"),
          paper=("COLOURS<br><small>in order</small>", lambda r: digits(boxes(4, r.get("cols", "").ljust(4))), None),
          detail=("SETS PER<br>CARTON", None, None), out=("CARTONS", None, None),
-         top="<b>Job</b> &rarr; A for the first job of the shift, B for the next. &nbsp; <b>One row for each job</b>, every white box filled.<br>"
+         top=JOB + "<b>One row for each job</b>, every white box filled.<br>"
              "<b>Colours</b> &rarr; one box per part, top part first: W white, Y yellow, P pink, G green, B blue. &nbsp; A fifth part goes in Notes.",
          bottom="Grey boxes are not needed on this machine.<br>" + COMMON.replace("Whole kg only. &nbsp; ", ""),
          date="171226", on=["Charles"], rows=[

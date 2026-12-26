@@ -8,14 +8,13 @@ header { position: relative; }
 .wline.sh { width: 14mm; margin: 0 2mm; }
 .grid .f:last-child label { width: 19mm; margin-right: 0; }
 table { margin-top: 1mm; }
-tbody tr { height: 13.6mm; }
+tbody tr { height: 10.9mm; }
 th { padding: 1mm 0.3mm; }
-td i.b { width: 5mm; height: 9.8mm; }
+td i.b { width: 5mm; height: 8.8mm; }
 td .digits { display: flex; justify-content: center; }
-.plus { font-size: 11pt; font-weight: bold; padding: 0 0.8mm; }
 .g { display: inline-block; width: 1.6mm; }
 td .colon { padding: 0 0.6mm; font-size: 11pt; }
-.open { display: flex; align-items: center; justify-content: center; height: 9.8mm; margin: 0 1mm; border: 0.3mm solid #000; background: #fff; }
+.open { display: flex; align-items: center; justify-content: center; height: 8.8mm; margin: 0 1mm; border: 0.3mm solid #000; background: #fff; }
 em.w { position: static; display: inline; color: #1a3aa8; font-size: 9.5pt; font-style: italic; line-height: 1.05; }
 td em { font-size: 13pt; }
 td .tk { margin: 0 0.4mm; font-size: 7.5pt; gap: 0.6mm; }
@@ -23,9 +22,11 @@ td .tk i { width: 4.8mm; height: 4.8mm; }
 td .tk i em { font-size: 9pt; }
 td.done .tk { display: flex; margin: 0.5mm 0 0.5mm 2mm; }
 td.na { background: #d4d4d4; }
-.rules { margin-top: 2mm; font-size: 8pt; line-height: 1.5; }
+.rules { margin-top: 1.5mm; font-size: 7.6pt; line-height: 1.45; }
 .rules.top { margin-top: 1.5mm; }
-.foot { height: 14mm; margin-top: 2mm; }
+.foot { height: 13mm; margin-top: 1.5mm; }
 td.four .tk { display: inline-flex; width: 7.6mm; margin: 0.2mm 0; font-size: 7pt; gap: 0.3mm; }
 td.four .tk i { width: 4.2mm; height: 4.2mm; }
 td.four { line-height: 1; white-space: normal; }
+td.done .tk { margin: 0.2mm 0 0.2mm 2mm; }
+td .tk i { height: 4.4mm; width: 4.4mm; }
