@@ -35,6 +35,8 @@ MAPPING = {
 	"Solna": ("Sheet to Sheet Printing", "Solna 02"),
 	"Miller": ("Sheet to Sheet Printing", "Miller 01"),
 	"Propheteer": ("Label Printing", "Profeteer 01"),
+	"KDO": ("Label Printing", "KDO 01"),
+	"Rewinder": ("Label Slitting and Re-Winding", None),
 	# Carton: stages on a line, not separate machines. Two have a Workstation;
 	# the rest legitimately have none.
 	"CORRUGATION": ("Corrugation", None),
